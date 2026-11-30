@@ -119,7 +119,13 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   were written before `0028` existed.
 - **Not applied yet:** `0032_sync_schedule`, which waits on its two Vault entries
   (`sync_cron_secret` and `sync_function_url`) and the Google keys. It does not depend on `0035`.
-  So `0001` to `0054` are not all live; `0032` is the gap. The next free number is `0055`.
+  So `0001` to `0054` are not all live; `0032` is the gap. The next free number is `0056`.
+- **Written, not applied yet:** `0055_gsr_integrity` (the GSR QA fixes: a locked or omitted month's
+  goals hold whatever `employee_id` a request sends, ratings freeze into scored reviews only and
+  also when a review is inserted complete, a cycle stays in its company and keeps its cadence and
+  dates once it holds a signed-off review, an open cycle review keeps its person and cycle, a line
+  item names only its own company's pillar and criterion). Paste after `0054`. It leaves the rating
+  rows already frozen into locked GSR months where they are.
 - **Applied 2026-11-24 (pasted in the SQL editor, checked live):** `0051_rococo_admins` and
   `0052_connection_secrets` (see Applying security hardening). The one Rococo admin is on the
   list and active; `connection_pending` is not readable by signed-in users; no provider

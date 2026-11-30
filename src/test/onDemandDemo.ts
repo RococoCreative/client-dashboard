@@ -60,7 +60,7 @@ export function applyOnDemandDemo(bundle: CompanyBundle): void {
 
   // The monthly cycles go, and everything held by them.
   const gone = new Set(bundle.cycles.filter((c) => c.kind === "gsr").map((c) => c.id));
-  const goneReviews = new Set(bundle.reviews.filter((r) => gone.has(r.cycle_id)).map((r) => r.id));
+  const goneReviews = new Set(bundle.reviews.filter((r) => r.cycle_id !== null && gone.has(r.cycle_id)).map((r) => r.id));
   const goneGoals = new Set(bundle.goals.filter((g) => g.cycle_id !== null && gone.has(g.cycle_id)).map((g) => g.id));
   const keep = <T>(list: T[], stays: (x: T) => boolean) => list.splice(0, list.length, ...list.filter(stays));
   keep(bundle.cycles, (c) => !gone.has(c.id));
@@ -128,6 +128,7 @@ export function applyOnDemandDemo(bundle: CompanyBundle): void {
           scope: "cycle",
           year: null,
           outcome_note: null,
+          progress_notes: null,
           carried_from_goal_id: null,
           sort_order: k,
           created_by: null,

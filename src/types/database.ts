@@ -378,7 +378,8 @@ export type PreviousStatus = "hit" | "partial" | "miss" | "pending";
 
 export interface Review {
   id: string;
-  cycle_id: string;
+  // The cycle a review sits in; null on a GSR that stands on its own (0047, see Gsr below).
+  cycle_id: string | null;
   company_id: string;
   employee_id: string;
   status: ReviewStatus;
@@ -466,6 +467,10 @@ export interface Goal {
   year: number | null;
   // How it landed, written in the following review ("Why?").
   outcome_note: string | null;
+  // Deprecated and always null: notes moved to goal_notes (0021), which emptied this column and
+  // left it only so an old tab still loaded. Read with the row so the row matches the table;
+  // nothing shows it or writes it.
+  progress_notes: string | null;
   // The goal this one was carried forward from, when a missed goal was restated.
   carried_from_goal_id: string | null;
   sort_order: number;

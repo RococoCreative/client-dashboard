@@ -215,7 +215,7 @@ export async function updateReview(id: string, patch: ReviewPatch): Promise<Revi
     throw new Error(CLOSED_CYCLE_MESSAGE);
   }
   // Nobody signs off a review for someone left out of its cycle (0034).
-  if (before && before.status !== "complete" && patch.status === "complete" && omitted(before.cycle_id, before.employee_id)) {
+  if (before && before.status !== "complete" && patch.status === "complete" && before.cycle_id !== null && omitted(before.cycle_id, before.employee_id)) {
     throw new Error("This person is not part of this cycle. Add them back on the cycle page first.");
   }
   // A signed-off review keeps its opening discussion until it is reopened (0029 and 0035).
@@ -276,7 +276,7 @@ export async function listGoals(companyId: string, employeeId?: string): Promise
 export type GoalInput = { company_id: string; employee_id: string; title: string; kind: GoalKind; is_focus?: boolean; cycle_id?: string | null; review_id?: string | null; description?: string | null; status?: GoalStatus; action_steps?: ActionStep[]; progress?: number; scope?: GoalScope; year?: number | null; carried_from_goal_id?: string | null; outcome_note?: string | null; sort_order?: number };
 export async function createGoal(input: GoalInput): Promise<Goal> {
   if (inDoneGsr(input.review_id)) throw new Error(GSR_DONE_GOALS);
-  const created: Goal = { id: nextId("goal"), is_focus: false, cycle_id: null, review_id: null, description: null, status: "not_started", action_steps: [], progress: 0, scope: "cycle", year: null, carried_from_goal_id: null, outcome_note: null, sort_order: 0, created_by: null, created_at: now(), updated_at: now(), ...input };
+  const created: Goal = { id: nextId("goal"), is_focus: false, cycle_id: null, review_id: null, description: null, status: "not_started", action_steps: [], progress: 0, scope: "cycle", year: null, carried_from_goal_id: null, outcome_note: null, progress_notes: null, sort_order: 0, created_by: null, created_at: now(), updated_at: now(), ...input };
   goals.push(created);
   return created;
 }

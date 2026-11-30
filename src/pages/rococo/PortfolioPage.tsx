@@ -103,13 +103,13 @@ async function summarize(company: Company, domains: CompanyDomain[]): Promise<Co
   // dashboard reads.
   const liveCycles = cyclesInPlay(cycles);
   const rosters = new Map(liveCycles.map((c) => [c.id, cycleRoster(people, reviews, c.id, omissions)]));
-  const cycleReviews = reviews.filter((r) => rosters.get(r.cycle_id)?.some((p) => p.id === r.employee_id) ?? false);
+  const cycleReviews = reviews.filter((r) => r.cycle_id !== null && (rosters.get(r.cycle_id)?.some((p) => p.id === r.employee_id) ?? false));
   const scores = cycleReviews.length > 0 ? await listScoresForReviews(cycleReviews.map((r) => r.id)) : [];
   // A monthly cycle carries no scores by design, so only scored cycles reach the team score.
   const scoredIds = new Set(liveCycles.filter((c) => c.cadence !== "monthly").map((c) => c.id));
   const teamScore = averageScore(
     cycleReviews
-      .filter((r) => scoredIds.has(r.cycle_id))
+      .filter((r) => r.cycle_id !== null && scoredIds.has(r.cycle_id))
       .map((r) => {
         const own = scores.filter((s) => s.review_id === r.id);
         return r.status === "complete" && hasScoredItem(own) ? computeReviewScore(pillarsForReview(r, pillars), own).overall : null;

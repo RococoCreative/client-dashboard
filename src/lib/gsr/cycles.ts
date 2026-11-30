@@ -244,7 +244,7 @@ export function overlapMessage(existing: { name: string; cadence: string; period
 // disagree about who is in it.
 export function cycleRoster<P extends { id: string; is_active: boolean }>(
   people: P[],
-  reviews: Array<{ employee_id: string; cycle_id: string; status: string }>,
+  reviews: Array<{ employee_id: string; cycle_id: string | null; status: string }>,
   cycleId: string,
   omissions: Array<{ cycle_id: string; employee_id: string }> = [],
 ): P[] {
@@ -259,7 +259,7 @@ export function cycleRoster<P extends { id: string; is_active: boolean }>(
 // cycle page's "not in this cycle" list and its team table never overlap or miss anyone.
 export function cycleOmitted<P extends { id: string; is_active: boolean }>(
   people: P[],
-  reviews: Array<{ employee_id: string; cycle_id: string; status: string }>,
+  reviews: Array<{ employee_id: string; cycle_id: string | null; status: string }>,
   cycleId: string,
   omissions: Array<{ cycle_id: string; employee_id: string }>,
 ): P[] {
@@ -272,7 +272,7 @@ export function cycleOmitted<P extends { id: string; is_active: boolean }>(
 // person page, the review) ask this rather than the omission rows, so they agree with the roster.
 export function omittedCycleIdsFor(
   omissions: Array<{ cycle_id: string; employee_id: string }>,
-  reviews: Array<{ employee_id: string; cycle_id: string; status: string }>,
+  reviews: Array<{ employee_id: string; cycle_id: string | null; status: string }>,
   employeeId: string,
 ): string[] {
   return omissions
@@ -299,7 +299,7 @@ export function isOmitted(omissions: Array<{ cycle_id: string; employee_id: stri
 // the progress, which is backwards.
 export function cycleProgress(
   roster: Array<{ id: string }>,
-  reviews: Array<{ employee_id: string; cycle_id: string; status: string }>,
+  reviews: Array<{ employee_id: string; cycle_id: string | null; status: string }>,
   cycleId: string,
 ): { complete: number; total: number } {
   const own = reviews.filter((r) => r.cycle_id === cycleId);

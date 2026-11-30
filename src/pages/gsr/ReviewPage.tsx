@@ -251,6 +251,8 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
   const state = useAsync(async () => {
     const review = await getReview(reviewId);
     assertInCompany(review, companyId, "review");
+    // getReview reads only reviews in a cycle; a GSR on its own has no cycle and no page here.
+    if (review.cycle_id === null) throw new Error("That review is not in a cycle.");
     const [cycle, cycles, pillars, criteria, scores, people, goals, directory] = await Promise.all([
       getCycle(review.cycle_id),
       listCycles(review.company_id),
@@ -342,7 +344,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
   // it off until the person is added back on the cycle page. Read the way the cycle's roster reads
   // it (cycleRoster), so an omission never reaches a review that is already signed off.
   const omittedIds = omittedCycleIdsFor(omissions, [review, ...personReviews], review.employee_id);
-  const omittedHere = omittedIds.includes(review.cycle_id);
+  const omittedHere = omittedIds.includes(cycle.id);
   // An admin works an open review in an open cycle. A signed-off review is the record: its line
   // items, criterion notes, feedback and the period's goals stay as they were signed off until
   // it is reopened, so its score of record never moves without a new sign-off. The deliverables

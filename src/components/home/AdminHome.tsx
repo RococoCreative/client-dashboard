@@ -178,7 +178,10 @@ export default function AdminHome() {
   const scoredCycleIds = new Set(live.filter((c) => c.cadence !== "monthly").map((c) => c.id));
   const teamAverage = averageScore(
     scored
-      .filter((s) => scoredCycleIds.has(s.review.cycle_id) && rosterOf(s.review.cycle_id).some((p) => p.id === s.review.employee_id))
+      .filter((s) => {
+        const cycleId = s.review.cycle_id;
+        return cycleId !== null && scoredCycleIds.has(cycleId) && rosterOf(cycleId).some((p) => p.id === s.review.employee_id);
+      })
       .map((s) => s.score),
   );
   const published = allSops.filter((s) => s.status === "published").length;
