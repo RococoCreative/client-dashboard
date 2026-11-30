@@ -23,13 +23,14 @@ import type {
   GsrCriterion,
   GsrPillar,
   ImpactScore,
+  Profile,
   Review,
   ReviewCycle,
   ReviewScore,
 } from "../../types/database.ts";
 import { NOT_CHANGED_MESSAGE } from "../../lib/errors.ts";
 import { fromAll, personaFromLocation, personaIn } from "../fixtures.ts";
-import { ROLE_RANK, chainOf, hasFullScope, isCompanyAdminRole, ledBy } from "../../lib/people.ts";
+import { ROLE_RANK, hasFullScope, isCompanyAdminRole, isLeadRole } from "../../lib/people.ts";
 import { mockGsrStatus, patchMockGsrDiscussion } from "./gsrOnDemand.ts";
 import { gsrModeOf } from "./companies.ts";
 import { onPersonDeleted, peopleOf } from "./profiles.ts";
@@ -75,30 +76,61 @@ const nextId = (prefix: string) => `${prefix}-new-${++counter}`;
 // What the client says for an insert no policy admits, table by table.
 const rlsRefusal = (table: string) => `new row violates row-level security policy for table "${table}"`;
 
-// Where the acting person stands toward one person of one company, as 0038's helpers read it.
-// member: private.is_company_member. admin: private.can_manage_company (an owner or admin of the
-// company, or Rococo). sees: the person themself, or private.viewable_person_ids (a full-scope admin
-// sees the whole company; an admin or manager their chain, and the people ranked below them in the
-// divisions they see). manages: private.manageable_person_ids (a full-scope admin the whole
-// company, any other admin themself and the people ranked below them). leads:
-// private.led_person_ids, as ledBy reads it. Rococo is all of these everywhere.
+// private.chain_reach_ids (chain_ids_up_to, 0038): everyone below the person through reports_to in
+// their company, at their rank or under, never walking past someone ranked above them, who is left
+// out with everyone below them. Only someone who leads at all (a manager, admin or owner) has one.
+function reachOf(me: Profile, people: readonly Profile[]): Set<string> {
+  const found = new Set<string>();
+  if (!isLeadRole(me.role)) return found;
+  let level = [me.id];
+  for (let depth = 0; depth < 50 && level.length > 0; depth += 1) {
+    const next: string[] = [];
+    for (const p of people) {
+      if (p.reports_to === null || !level.includes(p.reports_to) || p.id === me.id || found.has(p.id)) continue;
+      if (ROLE_RANK[p.role] > ROLE_RANK[me.role]) continue;
+      found.add(p.id);
+      next.push(p.id);
+    }
+    level = next;
+  }
+  return found;
+}
+
+// Where the acting person stands toward one person of one company, as 0038's helpers read it over
+// the whole roster (never the client's ledBy, which assumes a list the database already narrowed).
+// Every helper reads only an active profile, so someone made inactive stands nowhere.
+//   member   private.is_company_member
+//   admin    private.can_manage_company: an owner or admin of the company, or Rococo
+//   full     private.has_full_scope: an owner, or an admin who sees every division
+//   sees     the person themself, or private.viewable_person_ids: full scope sees the company; an
+//            admin or manager their reach (reachOf), and the people ranked below them in a division
+//            they see, an admin also those ranked below them with no division
+//   manages  private.manageable_person_ids: full scope the company; any other admin, of the people
+//            they see, themself and those ranked below them
+//   leads    private.led_person_ids: who they manage, and their team (their reach, minus anyone at
+//            their rank or above unless they are an owner)
+// Rococo is all of these everywhere.
 function standing(companyId: string, employeeId: string) {
   const me = personaIn(companyId);
+  const nowhere = { me, own: false, rococo: false, member: false, admin: false, full: false, sees: false, manages: false, leads: false };
+  if (!me.is_active) return nowhere;
   const own = me.id === employeeId;
-  if (me.is_rococo_admin) return { me, own, rococo: true, member: true, admin: true, sees: true, manages: true, leads: true };
-  if (me.company_id !== companyId) return { me, own, rococo: false, member: false, admin: false, sees: own, manages: false, leads: false };
+  if (me.is_rococo_admin) return { me, own, rococo: true, member: true, admin: true, full: true, sees: true, manages: true, leads: true };
+  if (me.company_id !== companyId) return { ...nowhere, own };
   const people = peopleOf(companyId);
   const target = people.find((p) => p.id === employeeId);
-  const led = ledBy(me, people).some((p) => p.id === employeeId);
-  const full = hasFullScope(me);
-  const manages = full || (me.role === "admin" && led);
-  const below =
-    target !== undefined &&
-    (me.role === "admin" || me.role === "manager") &&
-    ROLE_RANK[target.role] < ROLE_RANK[me.role] &&
-    (me.view_all_divisions || target.division_ids.some((d) => me.view_division_ids.includes(d)) || (me.role === "admin" && target.division_ids.length === 0));
-  const inChain = (me.role === "admin" || me.role === "manager") && chainOf(people, me.id).has(employeeId);
-  return { me, own, rococo: false, member: true, admin: isCompanyAdminRole(me.role), sees: own || full || led || below || inChain, manages, leads: led };
+  const full = me.role === "owner" || (me.role === "admin" && me.view_all_divisions);
+  const reach = reachOf(me, people);
+  const ranked = (p: Profile) => ROLE_RANK[p.role] < ROLE_RANK[me.role];
+  const inDivision = (p: Profile) =>
+    me.view_all_divisions || p.division_ids.some((d) => me.view_division_ids.includes(d)) || (me.role === "admin" && p.division_ids.length === 0);
+  const sees =
+    own ||
+    full ||
+    (target !== undefined && (me.role === "admin" || me.role === "manager") && (reach.has(target.id) || (ranked(target) && inDivision(target))));
+  const manages = full || (me.role === "admin" && sees && (own || (target !== undefined && ranked(target))));
+  const team = target !== undefined && reach.has(target.id) && (me.role === "owner" || ranked(target));
+  return { me, own, rococo: false, member: true, admin: isCompanyAdminRole(me.role), full, sees, manages, leads: manages || team };
 }
 
 // The keys of a patch whose values differ from the row's: the database compares the row before
@@ -444,7 +476,7 @@ function authoredNote(noteId: string): { note: GoalNote; goal: Goal | undefined 
   const note = goalNotes.find((n) => n.id === noteId);
   if (!note) throw new Error(NOT_CHANGED_MESSAGE);
   const me = personaIn(note.company_id);
-  if (note.author_id !== me.id && !(note.author_id === null && note.employee_id === me.id)) throw new Error(NOT_CHANGED_MESSAGE);
+  if (!me.is_active || (note.author_id !== me.id && !(note.author_id === null && note.employee_id === me.id))) throw new Error(NOT_CHANGED_MESSAGE);
   return { note, goal: goals.find((g) => g.id === note.goal_id) };
 }
 const monthlyGoal = (goalId: string) => goals.find((g) => g.id === goalId)?.scope === "cycle";
@@ -470,8 +502,7 @@ export async function createGoalNote(input: GoalNoteInput): Promise<GoalNote> {
   if (!goal) throw new Error("That goal does not exist.");
   refuseFrozenNote(goal);
   const s = standing(goal.company_id, goal.employee_id);
-  const full = s.rococo || (s.member && hasFullScope(s.me));
-  if (!((s.own && s.member) || (goal.scope === "cycle" && (full || (s.member && s.leads))))) throw new Error(rlsRefusal("goal_notes"));
+  if (!((s.own && s.member) || (goal.scope === "cycle" && (s.full || s.leads)))) throw new Error(rlsRefusal("goal_notes"));
   const stamp = now();
   const created: GoalNote = { id: nextId("goal-note"), ...input, company_id: goal.company_id, employee_id: goal.employee_id, author_id: s.me.id, created_at: stamp, updated_at: stamp };
   goalNotes.push(created);
@@ -523,14 +554,14 @@ export async function addBackToCycle(cycleId: string, employeeId: string): Promi
 // branch (0021). stamp_goal_private takes the company and the person from the goal and refuses a
 // monthly goal, whose steps stay on the goal where the review reads them.
 export async function listGoalPrivate(companyId: string, employeeId: string): Promise<GoalPrivate[]> {
-  return goalPrivate.filter((row) => row.company_id === companyId && row.employee_id === employeeId && personaIn(row.company_id).id === row.employee_id);
+  return goalPrivate.filter((row) => row.company_id === companyId && row.employee_id === employeeId && standing(row.company_id, row.employee_id).own);
 }
 export async function saveGoalSteps(input: { goal_id: string; company_id: string; employee_id: string; action_steps: ActionStep[] }): Promise<GoalPrivate> {
   const goal = goals.find((g) => g.id === input.goal_id);
   if (!goal) throw new Error("That goal does not exist.");
   if (goal.scope === "cycle") throw new Error("A monthly goal keeps its action steps on the goal, where the review reads them.");
-  const me = personaIn(goal.company_id);
-  if (me.id !== goal.employee_id || me.company_id !== goal.company_id) throw new Error(rlsRefusal("goal_private"));
+  const s = standing(goal.company_id, goal.employee_id);
+  if (!s.own || !s.member) throw new Error(rlsRefusal("goal_private"));
   input = { ...input, company_id: goal.company_id, employee_id: goal.employee_id };
   const existing = goalPrivate.find((row) => row.goal_id === input.goal_id);
   if (existing) {

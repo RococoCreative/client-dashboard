@@ -69,10 +69,10 @@ const panel = async () => (await screen.findByRole("heading", { name: "Last GSR"
 function seed(employeeId: string, row: Partial<Gsr> = {}): Gsr {
   return seedMockGsr({ company_id: RBA.company.id, employee_id: employeeId, started_on: "2026-09-15", status: "in_progress", ...row });
 }
-// Seeds a goal as Alex, an admin who may write anyone's (0038), so a person an earlier test left
-// acting does not write it; the hub rendered next records its own person.
+// Seeds one of the person's own goals, set by them, so it reads as theirs; the hub rendered next
+// records its own person.
 async function goal(gsr: Gsr, title: string, progress: number): Promise<Goal> {
-  setActingPerson(alex);
+  setActingPerson(RBA.profiles.find((p) => p.id === gsr.employee_id)!);
   return createGoal({ company_id: gsr.company_id, employee_id: gsr.employee_id, title, kind: "professional", scope: "cycle", cycle_id: null, review_id: gsr.id, progress, status: progress >= 100 ? "achieved" : "in_progress" });
 }
 // Marks a GSR done before the page is rendered, as someone who may.
@@ -236,7 +236,6 @@ describe("the last GSR inside the new one", () => {
     await userEvent.click(within(box).getByRole("button", { name: "Mark done" }));
     const dialog = await screen.findByRole("dialog");
     // The write reaches the database as Rowan himself, which it refuses.
-    onTestFinished(() => setActingPerson(harper));
     setActingPerson(rowan);
     await userEvent.click(within(dialog).getByRole("button", { name: "Mark done" }));
     expect(await within(dialog).findByText(OWN_GSR_MESSAGE)).toBeInTheDocument();
@@ -262,7 +261,6 @@ describe("the last GSR inside the new one", () => {
     const slider = within(box).getByRole("slider", { name: "Agreed completion for Learn the takeoff software on the last GSR" });
     // Someone who leads Jamie marks the last GSR done in another window, which freezes its goals.
     await markDone(last, alex, null);
-    onTestFinished(() => setActingPerson(jamie));
     setActingPerson(jamie);
     slide(slider, 70);
     expect(await screen.findByText(GSR_DONE_GOALS)).toBeInTheDocument();

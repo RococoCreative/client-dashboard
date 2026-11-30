@@ -55,6 +55,7 @@ const jamie = "rba-user-2";
 const noor = "rba-user-3";
 const harper = "rba-manager";
 const kai = "rba-crew";
+const rowan = "rba-crew-lead";
 const rbaQuarter = "rba-cycle-current";
 const rbaMonth = "rba-cycle-overlapping";
 
@@ -92,6 +93,40 @@ describe("GSR mock: reading reviews (0038)", () => {
     const seen = new Set((await listCompanyReviews(rba)).map((r) => r.employee_id));
     expect(seen.has(jamie)).toBe(false);
     expect(seen.has(noor)).toBe(false);
+  });
+});
+
+describe("GSR mock: an admin who sees only some divisions (0038)", () => {
+  // Harper's seat with an admin's role and view access to RBA North alone: her chain is Rowan (in
+  // both divisions) and, under him, Kai. Jamie works in RBA South and reports to Alex, outside it;
+  // Noor works in RBA North.
+  const northAdmin = (): Profile => ({ ...person(harper), role: "admin", view_all_divisions: false, view_division_ids: ["rba-division-north"] });
+
+  it("neither reads nor writes a South employee outside their chain", async () => {
+    setActingPerson(northAdmin());
+    expect(await listEmployeeReviews(rba, jamie)).toEqual([]);
+    await expect(getReview("rba-review-current-1")).rejects.toThrow("Review not found.");
+    await expect(updateReview("rba-review-current-1", { manager_feedback: "From afar" })).rejects.toThrow(NOT_CHANGED_MESSAGE);
+    await expect(createGoal({ company_id: rba, employee_id: jamie, title: "Not mine to set", kind: "role", cycle_id: rbaMonth })).rejects.toThrow(RLS_GOALS);
+    expect(await listGoals(rba, jamie)).toEqual([]);
+  });
+
+  it("reads and writes someone in their chain, and someone in a division they see", async () => {
+    setActingPerson(northAdmin());
+    const rowans = await ensureReview(rbaQuarter, rba, rowan);
+    expect((await updateReview(rowans.id, { manager_feedback: "Steady quarter." })).manager_feedback).toBe("Steady quarter.");
+    expect((await createGoal({ company_id: rba, employee_id: rowan, title: "Walk the North sites", kind: "role", cycle_id: rbaMonth })).created_by).toBe(harper);
+    expect((await listEmployeeReviews(rba, noor)).length).toBeGreaterThan(0);
+  });
+});
+
+describe("GSR mock: someone no longer active (0013, 0038)", () => {
+  it("reads nothing and writes nothing, their own included", async () => {
+    setActingPerson({ ...person(jordan), is_active: false });
+    expect(await listCompanyReviews(klasik)).toEqual([]);
+    await expect(createGoal({ company_id: klasik, employee_id: jordan, title: "Still here", kind: "personal", scope: "year", year: 2026 })).rejects.toThrow(RLS_GOALS);
+    setActingPerson({ ...person(sam), is_active: false });
+    expect(await listGoalPrivate(klasik, sam)).toEqual([]);
   });
 });
 
