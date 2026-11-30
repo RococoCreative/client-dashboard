@@ -53,13 +53,14 @@ vi.mock("../services/capabilities.ts", () => import("../test/mocks/capabilities.
 
 import { HubContext, type HubValue } from "../context/HubContext.tsx";
 import AttentionCard from "../components/home/AttentionCard.tsx";
-import { createCycle, deleteCycle, listCycleReviews, listGoals, updatePillar, updateReview, upsertImpactScore } from "../services/gsr.ts";
+import { createCycle, deleteCycle, ensureReview, listCycleReviews, listGoals, updatePillar, updateReview, upsertImpactScore } from "../services/gsr.ts";
 import { listGsrsForLog, listPersonGsrs } from "../services/gsrOnDemand.ts";
 import { markGsrDone, seedMockGsr, setMockGsrMode } from "../test/mocks/gsrOnDemand.ts";
 import { setMockRococoFlag, updateProfile } from "../test/mocks/profiles.ts";
 import { setActingPerson } from "../test/actingPerson.ts";
 import { KINGDOM, KLASIK, RBA, makeHub } from "../test/fixtures.ts";
 import { renderWithHub } from "../test/renderWithHub.tsx";
+import { bandClass } from "../components/ui/bandClass.ts";
 import type { Company, Gsr, Profile } from "../types/database.ts";
 import CyclePage from "./gsr/CyclePage.tsx";
 import GsrPage from "./gsr/GsrPage.tsx";
@@ -109,6 +110,18 @@ function flagRococo(person: Profile) {
   onTestFinished(() => setMockRococoFlag(person.id, false));
 }
 
+// Locks a person's month in on RBA's September GSR cycle at a score, put back after the test.
+async function lockSeptember(person: Profile, score: number) {
+  const september = RBA.cycles.find((c) => c.cadence === "monthly" && c.period_start === "2026-09-01")!;
+  const review = await ensureReview(september.id, RBA.company.id, person.id);
+  const was = { status: review.status, gsr_score: review.gsr_score, completed_at: review.completed_at };
+  const locked = await updateReview(review.id, { status: "complete", gsr_score: score, completed_at: "2026-09-30T15:00:00.000Z" });
+  onTestFinished(async () => {
+    await updateReview(review.id, was);
+  });
+  return locked;
+}
+
 describe("scores of record on the person's Overview", () => {
   beforeEach(() => setMockGsrMode(RBA.company.id, "on_demand"));
 
@@ -118,7 +131,7 @@ describe("scores of record on the person's Overview", () => {
     seed(RBA.company, rowan.id, { started_on: "2026-09-14" });
     renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}`);
     const gsr = await tile("Latest GSR");
-    expect(await within(gsr).findByText("76%")).toBeInTheDocument();
+    expect(await within(gsr).findByText("76")).toBeInTheDocument();
     expect(within(gsr).getByRole("link", { name: "GSR · Sep 8, 2026" })).toHaveAttribute("href", `/gsr/reviews/${latest.id}`);
     // No scored review: the review score still says so, and the average counts nothing.
     expect(within(await tile("Latest score")).getByText("Not scored yet")).toBeInTheDocument();
@@ -135,10 +148,49 @@ describe("scores of record on the person's Overview", () => {
     renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}`);
     const gsr = await tile("Latest GSR");
     expect(gsr).toHaveAttribute("aria-busy", "true");
-    expect(within(gsr).queryByText("76%")).not.toBeInTheDocument();
+    expect(within(gsr).queryByText("76")).not.toBeInTheDocument();
     release();
-    expect(await within(gsr).findByText("76%")).toBeInTheDocument();
+    expect(await within(gsr).findByText("76")).toBeInTheDocument();
     expect(gsr).not.toHaveAttribute("aria-busy");
+  });
+
+  it("reads the GSR figure as the review score beside it reads: a score in its band, no percent sign", async () => {
+    done(RBA.company, rowan.id, "2026-09-08", "2026-09-10", 76, alex.id);
+    renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}`);
+    const figure = await within(await tile("Latest GSR")).findByText("76");
+    for (const name of bandClass(76).split(" ").filter(Boolean)) expect(figure).toHaveClass(name);
+  });
+
+  it("on demand, reads only GSRs on demand, never a month left on record", async () => {
+    // A month Rowan has locked in on RBA's September cycle, newer than their last GSR on demand: the
+    // tile must not link it, since a GSR's page reads only GSRs on demand.
+    const gsr = done(RBA.company, rowan.id, "2026-09-01", "2026-09-03", 76, alex.id);
+    await lockSeptember(rowan, 90);
+    renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}`);
+    const tileEl = await tile("Latest GSR");
+    expect(await within(tileEl).findByText("76")).toBeInTheDocument();
+    expect(within(tileEl).getByRole("link", { name: "GSR · Sep 1, 2026" })).toHaveAttribute("href", `/gsr/reviews/${gsr.id}`);
+    expect(within(tileEl).queryByText("90")).not.toBeInTheDocument();
+  });
+
+  it("on periods, reads only months, never a GSR on demand", async () => {
+    setMockGsrMode(RBA.company.id, "periods");
+    const month = await lockSeptember(rowan, 90);
+    done(RBA.company, rowan.id, "2026-09-12", "2026-09-14", 76, alex.id);
+    renderPerson(makeHub("admin", RBA.company), `/people/${rowan.id}`);
+    const tileEl = await tile("Latest GSR");
+    expect(await within(tileEl).findByText("90")).toBeInTheDocument();
+    expect(within(tileEl).getByRole("link", { name: "September 2026 GSR" })).toHaveAttribute("href", `/gsr/reviews/${month.id}`);
+  });
+
+  it("says a failed read of the GSRs on the tile, never falling back to a month", async () => {
+    await lockSeptember(rowan, 90);
+    vi.mocked(listPersonGsrs).mockRejectedValueOnce(new Error("The GSRs could not be read."));
+    renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}`);
+    const tileEl = await tile("Latest GSR");
+    expect(await within(tileEl).findByText("The GSRs could not be read.")).toBeInTheDocument();
+    expect(within(tileEl).getByText("-")).toBeInTheDocument();
+    expect(within(tileEl).queryByText("90")).not.toBeInTheDocument();
   });
 
   it("shows a Klasik person's locked month, linked to it", async () => {
@@ -151,7 +203,7 @@ describe("scores of record on the person's Overview", () => {
     });
     renderPerson(makeHub("admin"), `/people/${sam.id}`);
     const gsr = await tile("Latest GSR");
-    expect(await within(gsr).findByText("80%")).toBeInTheDocument();
+    expect(await within(gsr).findByText("80")).toBeInTheDocument();
     expect(within(gsr).getByRole("link", { name: "August 2026 GSR" })).toHaveAttribute("href", `/gsr/reviews/${review.id}`);
   });
 
@@ -384,7 +436,7 @@ describe("a cycle's not-started count", () => {
     // says it starts the rest rather than a number that disagrees with the count above.
     const startable = within(table).getAllByRole("button", { name: "Start review" }).length;
     expect(startable).toBe(badges.length - 1);
-    expect(screen.getByRole("button", { name: `Start the ${startable} not set up yet` })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Start the ${startable} GSRs not set up yet` })).toBeInTheDocument();
   });
 
   it("says Start all when everyone not started has nothing set up yet", async () => {

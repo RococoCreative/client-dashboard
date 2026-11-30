@@ -58,7 +58,9 @@ export default function PersonOverview({ companyId, data, person }: PersonTabPro
   // A company on demand keeps its GSRs apart from the cycle reviews the page loaded; read them here.
   const onDemand = company!.gsr_mode === "on_demand" && !rococo;
   const gsrs = useAsync(() => (onDemand ? listPersonGsrs(companyId, person.id) : Promise.resolve([])), [companyId, person.id, onDemand]);
-  const latestGsr = latestGsrScore([...reviews, ...(gsrs.data ?? [])], cycles);
+  // One kind of GSR per company: on demand its GSRs (a month left over would open on a page that
+  // reads only GSRs on demand), on periods its months. A failed read on demand shows its error.
+  const latestGsr = latestGsrScore(onDemand ? (gsrs.data ?? []) : reviews, cycles);
   // The GSR tile shows where there is a GSR score to read: one on record, a company that scores its
   // GSRs (an active Monthly GSRs pillar), or a company on demand, whose GSRs are its rhythm. On demand
   // it is there from the first paint with a placeholder while the GSRs load, so nothing moves when
@@ -127,7 +129,9 @@ export default function PersonOverview({ companyId, data, person }: PersonTabPro
             <Stat
               label="Latest GSR"
               loading={gsrsLoading}
-              value={latestGsr ? `${latestGsr.score}%` : "-"}
+              // Read as the review score beside it reads, a score of record out of 100 in its band,
+              // as the GSR averages on Home and the GSRs log read too.
+              value={<span className={bandClass(latestGsr?.score ?? null)}>{latestGsr?.score ?? "-"}</span>}
               hint={
                 latestGsr ? (
                   <Link to={reviewPath(latestGsr.reviewId, "monthly")} className={`text-link hover:underline ${tapTargetClass}`}>{latestGsr.label}</Link>

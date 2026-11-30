@@ -310,7 +310,7 @@ export default function CyclePage() {
       ? missing.length === 1
         ? `Start 1 ${gsr ? "GSR" : "review"}`
         : `Start all ${missing.length} ${gsr ? "GSRs" : "reviews"}`
-      : `Start the ${missing.length} not set up yet`;
+      : `Start the ${missing.length} ${gsr ? (missing.length === 1 ? "GSR" : "GSRs") : missing.length === 1 ? "review" : "reviews"} not set up yet`;
   const notComplete = rows.length - complete;
 
   async function openReview(personId: string) {

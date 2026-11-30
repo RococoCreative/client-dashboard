@@ -1,8 +1,9 @@
 // A person's GSRs on demand, newest first, for My GSR and the person's GSR and goals tab: each one a
 // link by the day it began, then In progress or Done with the day it was marked done, its score
 // when one is stored, and who marked it done when that is stamped (signedOffBy, the GSR page's own
-// wording: a name, Rococo, or the neutral line). The same words and dates as the GSR's own page, so
-// the list and the page never disagree. A done one opens read only there.
+// wording: their name from the directory or the roster, or Rococo, who alone marks one done from
+// outside the company). The same words and dates as the GSR's own page, so the list and the page
+// never disagree. A done one opens read only there.
 import { Link } from "react-router-dom";
 import Badge from "../../ui/Badge.tsx";
 import { tapTargetClass } from "../../ui/tap.ts";
@@ -19,8 +20,7 @@ export default function GsrList({
 }: {
   gsrs: Gsr[];
   names: ReadonlyMap<string, string>;
-  // Who is looking, and the profiles they read, so a Rococo admin who marked one done is credited
-  // where the viewer can tell.
+  // Who is looking, and the profiles they read, for signedOffBy to name whoever marked one done.
   viewer: Pick<Profile, "id" | "is_rococo_admin">;
   people: ReadonlyArray<Pick<Profile, "id" | "is_rococo_admin">>;
 }) {

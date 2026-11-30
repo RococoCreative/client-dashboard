@@ -207,7 +207,7 @@ describe("Start all on a cycle", () => {
     expect(await screen.findByText(new RegExp(`1 GSR of ${tried} did not start; the rest did`))).toBeInTheDocument();
     expect(screen.getByText(/Kai Bennett: That already exists\./)).toBeInTheDocument();
     // The page reloaded: only Kai is left to start.
-    expect(await screen.findByRole("button", { name: "Start the 1 not set up yet" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Start the 1 GSR not set up yet" })).toBeInTheDocument();
     vi.mocked(ensureReview).mockImplementation(gsrMock.ensureReview);
   });
 

@@ -337,10 +337,10 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
   // Full names by profile id, from the directory, for everyone the page names who is not its subject.
   const names = new Map(directory.map((entry) => [entry.id, entry.full_name?.trim() || "Unnamed"] as const));
   // Written on Mark complete; this is where it is read back, so a signed-off review says who
-  // signed it off. The directory lists everyone placed with the company. A reviewer it does not
-  // know is Rococo only when the page can tell (the viewer is that Rococo admin, or the person is on
-  // the list the viewer reads); anyone else, such as an admin since moved to another company, reads
-  // neutrally rather than being credited to the wrong party.
+  // signed it off (signedOffBy, lib/people.ts): a known Rococo admin as Rococo, else the name from
+  // the directory or the roster, else Rococo, since only a Rococo admin signs off from outside the
+  // company (a deleted reviewer is cleared and names nobody). The one edge: someone Rococo has since
+  // moved to another company also reads as Rococo.
   const reviewerName = signedOffBy(review.reviewer_id, names, profile, people);
   const isOwn = review.employee_id === profile.id;
   // The viewer leads the person: their manager, or anyone up the chain above them (lib/people.ts,
