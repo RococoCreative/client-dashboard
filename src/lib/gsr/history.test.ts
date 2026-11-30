@@ -98,6 +98,23 @@ describe("review history", () => {
     expect(row.result?.overall).toBe(80);
   });
 
+  it("passes over a signed-off review with no overall, so an older real score still reads as the latest", () => {
+    // Signed off with pillars whose weights total 0, a review has rows to score and no overall at
+    // all. Featured as the latest score it would read "-" over a real number one line below.
+    const q2 = cycle("Q2 2026", "2026-04-01", "2026-06-30", "quarterly");
+    const zeroWeight = {
+      ...review("r-quarter", "Q3 2026", "complete", "2026-09-30T17:00:00Z"),
+      pillar_snapshot: [{ id: "p1", name: "Deliverables", weight: 0, scoring_type: "rating", rating_scale_max: 5, required_goals: 2 }],
+    } as Review;
+    const rows = reviewHistory([zeroWeight, review("r-q2", "Q2 2026", "complete", "2026-06-30T17:00:00Z")], [quarter, q2], pillars, [score("r-quarter"), score("r-q2")]);
+    expect(rows[0].review.id).toBe("r-quarter");
+    expect(rows[0].result).not.toBeNull();
+    expect(rows[0].result?.overall).toBeNull();
+    expect(latestScoredReview(rows)?.review.id).toBe("r-q2");
+    expect(latestScoredReview(rows)?.result?.overall).toBe(80);
+    expect(latestScoredReview(rows.slice(0, 1))).toBeNull();
+  });
+
   it("has no scored review to find when nothing has been scored", () => {
     expect(latestScoredReview(reviewHistory(reviews, cycles, pillars, []))).toBeNull();
     expect(latestScoredReview([])).toBeNull();

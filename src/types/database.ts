@@ -468,9 +468,9 @@ export interface Goal {
   // How it landed, written in the following review ("Why?").
   outcome_note: string | null;
   // Deprecated and always null: notes moved to goal_notes (0021), which emptied this column and
-  // left it only so an old tab still loaded. Read with the row so the row matches the table;
-  // nothing shows it or writes it.
-  progress_notes: string | null;
+  // left it only so an old tab still loaded. The service no longer selects it, since a later
+  // migration may drop it, so a goal from the app never carries it; nothing shows it or writes it.
+  progress_notes?: string | null;
   // The goal this one was carried forward from, when a missed goal was restated.
   carried_from_goal_id: string | null;
   sort_order: number;

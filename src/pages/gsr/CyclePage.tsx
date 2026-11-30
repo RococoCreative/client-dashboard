@@ -24,7 +24,7 @@ import PageHeader from "../../components/ui/PageHeader.tsx";
 import Section from "../../components/ui/Section.tsx";
 import Stat from "../../components/ui/Stat.tsx";
 import SkeletonRows from "../../components/ui/SkeletonRows.tsx";
-import { cellTextClass, edgeCellsClass, inputClass, tableClass, tdClass, textareaClass, thClass } from "../../components/ui/forms.ts";
+import { cellTextClass, edgeCellsClass, helpClass, inputClass, tableClass, tdClass, textareaClass, thClass } from "../../components/ui/forms.ts";
 import { REVIEW_STATUS_TONE } from "../../components/status.ts";
 import { bandClass } from "../../components/ui/bandClass.ts";
 import { tapTargetClass } from "../../components/ui/tap.ts";
@@ -52,6 +52,7 @@ import {
   SECTION_HOME,
   SECTION_LABEL,
   cycleColumns,
+  cycleDatesFixed,
   cycleOmitted,
   cycleRoster,
   overlapMessage,
@@ -86,11 +87,29 @@ function monthOf(date: string): { start: string; end: string } {
   return { start, end: periodEnd("monthly", start) ?? start };
 }
 
-function EditCycleDialog({ cycle, onClose, onSaved }: { cycle: ReviewCycle; onClose: () => void; onSaved: (c: ReviewCycle) => void }) {
+// The look of a date the cycle keeps: read like a value, not a field waiting for input.
+const FIXED_DATE_CLASS = `${inputClass} read-only:cursor-default read-only:bg-surface-2 read-only:text-ink-2 read-only:hover:border-line`;
+const DATES_FIXED_LINE = "The dates stay as they are once someone in this cycle is signed off. Reopen that review to change them.";
+
+// Editing a cycle's name, dates and theme. Once a review in it is signed off the database keeps
+// its cadence and dates (0055), so the dates read as they are, with why, and only the name and
+// theme are sent.
+function EditCycleDialog({
+  cycle,
+  datesFixed,
+  onClose,
+  onSaved,
+}: {
+  cycle: ReviewCycle;
+  datesFixed: boolean;
+  onClose: () => void;
+  onSaved: (c: ReviewCycle) => void;
+}) {
   const monthly = cycle.cadence === "monthly";
+  const snap = monthly && !datesFixed;
   const [name, setName] = useState(cycle.name);
-  const [start, setStart] = useState(() => (monthly ? monthOf(cycle.period_start).start : cycle.period_start));
-  const [end, setEnd] = useState(() => (monthly ? monthOf(cycle.period_start).end : cycle.period_end));
+  const [start, setStart] = useState(() => (snap ? monthOf(cycle.period_start).start : cycle.period_start));
+  const [end, setEnd] = useState(() => (snap ? monthOf(cycle.period_start).end : cycle.period_end));
   const [theme, setTheme] = useState(cycle.theme ?? "");
   const [themeDescription, setThemeDescription] = useState(cycle.theme_description ?? "");
   const [busy, setBusy] = useState(false);
@@ -100,25 +119,21 @@ function EditCycleDialog({ cycle, onClose, onSaved }: { cycle: ReviewCycle; onCl
     event.preventDefault();
     if (busy) return;
     if (!name.trim()) return setError("Give the cycle a name.");
-    if (end < start) return setError("The end date must be on or after the start date.");
+    if (!datesFixed && end < start) return setError("The end date must be on or after the start date.");
     setBusy(true);
     setError("");
     try {
-      // Read fresh, the way the New cycle form does, so the check sees every cycle as it is now.
-      const existing = overlappingCycle(await listCycles(cycle.company_id), { id: cycle.id, cadence: cycle.cadence, period_start: start, period_end: end });
-      if (existing) {
-        setError(overlapMessage(existing));
-        setBusy(false);
-        return;
+      const details = { name: name.trim(), theme: theme.trim() || null, theme_description: themeDescription.trim() || null };
+      if (!datesFixed) {
+        // Read fresh, the way the New cycle form does, so the check sees every cycle as it is now.
+        const existing = overlappingCycle(await listCycles(cycle.company_id), { id: cycle.id, cadence: cycle.cadence, period_start: start, period_end: end });
+        if (existing) {
+          setError(overlapMessage(existing));
+          setBusy(false);
+          return;
+        }
       }
-      const next = await updateCycle(cycle.id, {
-        name: name.trim(),
-        period_start: start,
-        period_end: end,
-        theme: theme.trim() || null,
-        theme_description: themeDescription.trim() || null,
-      });
-      onSaved(next);
+      onSaved(await updateCycle(cycle.id, datesFixed ? details : { ...details, period_start: start, period_end: end }));
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -133,25 +148,39 @@ function EditCycleDialog({ cycle, onClose, onSaved }: { cycle: ReviewCycle; onCl
           <Field label="Name" htmlFor="edit-cycle-name">
             <input id="edit-cycle-name" type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Starts" htmlFor="edit-cycle-start">
-              <input
-                id="edit-cycle-start"
-                type="date"
-                value={start}
-                onChange={(e) => {
-                  if (!monthly) return setStart(e.target.value);
-                  const month = monthOf(e.target.value);
-                  setStart(month.start);
-                  setEnd(month.end);
-                }}
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Ends" htmlFor="edit-cycle-end">
-              <input id="edit-cycle-end" type="date" value={end} min={start} disabled={monthly} onChange={(e) => setEnd(e.target.value)} className={inputClass} />
-            </Field>
-          </div>
+          {datesFixed ? (
+            <div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Starts" htmlFor="edit-cycle-start">
+                  <input id="edit-cycle-start" type="date" value={start} readOnly aria-describedby="edit-cycle-dates-fixed" className={FIXED_DATE_CLASS} />
+                </Field>
+                <Field label="Ends" htmlFor="edit-cycle-end">
+                  <input id="edit-cycle-end" type="date" value={end} readOnly aria-describedby="edit-cycle-dates-fixed" className={FIXED_DATE_CLASS} />
+                </Field>
+              </div>
+              <p id="edit-cycle-dates-fixed" className={helpClass}>{DATES_FIXED_LINE}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Starts" htmlFor="edit-cycle-start">
+                <input
+                  id="edit-cycle-start"
+                  type="date"
+                  value={start}
+                  onChange={(e) => {
+                    if (!monthly) return setStart(e.target.value);
+                    const month = monthOf(e.target.value);
+                    setStart(month.start);
+                    setEnd(month.end);
+                  }}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Ends" htmlFor="edit-cycle-end">
+                <input id="edit-cycle-end" type="date" value={end} min={start} disabled={monthly} onChange={(e) => setEnd(e.target.value)} className={inputClass} />
+              </Field>
+            </div>
+          )}
           <Field label="Theme (optional)" htmlFor="edit-cycle-theme">
             <input id="edit-cycle-theme" type="text" value={theme} onChange={(e) => setTheme(e.target.value)} className={inputClass} />
           </Field>
@@ -618,6 +647,7 @@ export default function CyclePage() {
       {editing ? (
         <EditCycleDialog
           cycle={cycle}
+          datesFixed={cycleDatesFixed(reviews, cycle.id)}
           onClose={() => setEditing(false)}
           onSaved={(next) => {
             setEditing(false);

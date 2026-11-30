@@ -18,7 +18,7 @@ export const REVIEW_COLUMNS =
 const SCORE_COLUMNS =
   "id, review_id, company_id, pillar_id, criterion_id, label, rating, target, actual, notes, sort_order, created_at, updated_at";
 const GOAL_COLUMNS =
-  "id, company_id, employee_id, cycle_id, review_id, kind, is_focus, title, description, status, action_steps, progress, scope, year, carried_from_goal_id, outcome_note, progress_notes, sort_order, created_by, created_at, updated_at";
+  "id, company_id, employee_id, cycle_id, review_id, kind, is_focus, title, description, status, action_steps, progress, scope, year, carried_from_goal_id, outcome_note, sort_order, created_by, created_at, updated_at";
 const COMPANY_GOAL_COLUMNS =
   "id, company_id, year, name, target_display, current_display, target_numeric, current_numeric, is_hit, sort_order, created_at, updated_at";
 

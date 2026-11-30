@@ -1,8 +1,9 @@
 // The review and GSR screens after the clarity sweep: on a review the yearly goals panel is one card
 // among many, so no goals yet is one quiet line and New goal stays quiet beside Mark complete; on a
-// cycle page the name and dates read in the header and a pencil opens them; a deliverable line item
-// names its target and actual fields; a company with no cycles has one filled button, not two.
-import { screen, within } from "@testing-library/react";
+// cycle page the name and dates read in the header and a pencil opens them, with the dates fixed
+// once a review in the cycle is signed off; a deliverable line item names its target and actual
+// fields; a company with no cycles has one filled button, not two.
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -40,6 +41,7 @@ vi.mock("../services/milestoneTemplates.ts", () => import("../test/mocks/milesto
 
 import { KLASIK, RBA, makeHub } from "../test/fixtures.ts";
 import { renderWithHub } from "../test/renderWithHub.tsx";
+import { updateCycle } from "../services/gsr.ts";
 import GoalsPanel from "../components/gsr/GoalsPanel.tsx";
 import CyclePage from "./gsr/CyclePage.tsx";
 import CyclesPage from "./gsr/CyclesPage.tsx";
@@ -76,6 +78,53 @@ describe("a cycle's details", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText("Name")).toHaveValue(cycle.name);
     expect(within(dialog).getByLabelText("Starts")).toHaveValue(cycle.period_start);
+  });
+
+  // 0055 holds a cycle's cadence and dates once a review in it is signed off, so the dialog offers
+  // only what can still change there and sends nothing else.
+  it("keeps the dates read-only, with the reason, once a review in the cycle is signed off", async () => {
+    const user = userEvent.setup();
+    const cycle = KLASIK.cycles.find((c) => KLASIK.reviews.some((r) => r.cycle_id === c.id && r.status === "complete"))!;
+    const update = vi.spyOn(await import("../services/gsr.ts"), "updateCycle");
+    try {
+      renderWithHub(<CyclePage />, admin, { path: `/gsr/cycles/${cycle.id}`, pattern: "/gsr/cycles/:cycleId" });
+      await user.click(await screen.findByRole("button", { name: "Edit cycle" }));
+      const dialog = await screen.findByRole("dialog");
+      const reason = "The dates stay as they are once someone in this cycle is signed off. Reopen that review to change them.";
+      expect(within(dialog).getByText(reason)).toBeInTheDocument();
+      for (const label of ["Starts", "Ends"]) {
+        const field = within(dialog).getByLabelText(label);
+        expect(field).toHaveAttribute("readonly");
+        expect(field).toHaveAccessibleDescription(reason);
+      }
+      expect(within(dialog).getByLabelText("Starts")).toHaveValue(cycle.period_start);
+      expect(within(dialog).getByLabelText("Ends")).toHaveValue(cycle.period_end);
+      const name = within(dialog).getByLabelText("Name");
+      await user.clear(name);
+      await user.type(name, "September GSR");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(Object.keys(update.mock.calls[0][1]).sort()).toEqual(["name", "theme", "theme_description"]);
+      expect(await screen.findByRole("heading", { level: 1, name: "September GSR" })).toBeInTheDocument();
+    } finally {
+      update.mockRestore();
+      await updateCycle(cycle.id, { name: cycle.name });
+    }
+  });
+
+  it("offers the dates as before on a cycle with no signed-off review", async () => {
+    const user = userEvent.setup();
+    const cycle = KLASIK.cycles.find((c) => c.cadence !== "monthly" && !KLASIK.reviews.some((r) => r.cycle_id === c.id && r.status === "complete"))!;
+    renderWithHub(<CyclePage />, admin, { path: `/gsr/cycles/${cycle.id}`, pattern: "/gsr/cycles/:cycleId" });
+    await user.click(await screen.findByRole("button", { name: "Edit cycle" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText(/Reopen that review to change them/)).not.toBeInTheDocument();
+    for (const label of ["Starts", "Ends"]) {
+      const field = within(dialog).getByLabelText(label);
+      expect(field).not.toHaveAttribute("readonly");
+      expect(field).toBeEnabled();
+    }
   });
 });
 

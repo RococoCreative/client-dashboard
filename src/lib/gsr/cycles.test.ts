@@ -1,7 +1,7 @@
 // Pins the cycle rules every GSR screen shares: periods, cadences, which cycles are in play,
 // default names, and the months inside a quarter.
 import { describe, expect, it, vi } from "vitest";
-import { activeCycles, currentCycle, cycleColumns, cycleSettled, cycleOmitted, cycleProgress, cycleRoster, cyclesInPlay, defaultCycleName, gsrCycleInPlay, isOmitted, monthsWithin, omittedCycleIdsFor, overlapMessage, overlappingCycle, periodEnd, periodStart, scoredCycleInPlay } from "./cycles.ts";
+import { activeCycles, currentCycle, cycleColumns, cycleDatesFixed, cycleSettled, cycleOmitted, cycleProgress, cycleRoster, cyclesInPlay, defaultCycleName, gsrCycleInPlay, isOmitted, monthsWithin, omittedCycleIdsFor, overlapMessage, overlappingCycle, periodEnd, periodStart, scoredCycleInPlay } from "./cycles.ts";
 import { companyToday } from "../wins.ts";
 
 describe("cycle periods", () => {
@@ -325,5 +325,23 @@ describe("cycleSettled", () => {
 
   it("settles a closed cycle whatever the date", () => {
     expect(cycleSettled({ ...november, status: "closed" }, "2026-11-01")).toBe(true);
+  });
+});
+
+describe("cycleDatesFixed", () => {
+  const reviews = [
+    { cycle_id: "q3", status: "complete" },
+    { cycle_id: "q3", status: "in_progress" },
+    { cycle_id: "q4", status: "in_progress" },
+    { cycle_id: null, status: "complete" },
+  ];
+
+  it("fixes the dates of a cycle holding a signed-off review, as 0055 does", () => {
+    expect(cycleDatesFixed(reviews, "q3")).toBe(true);
+  });
+
+  it("leaves the dates of a cycle with no signed-off review free to change", () => {
+    expect(cycleDatesFixed(reviews, "q4")).toBe(false);
+    expect(cycleDatesFixed([], "q4")).toBe(false);
   });
 });

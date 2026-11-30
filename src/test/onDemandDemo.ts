@@ -143,7 +143,6 @@ export function applyOnDemandDemo(bundle: CompanyBundle): void {
           scope: "cycle",
           year: null,
           outcome_note: null,
-          progress_notes: null,
           carried_from_goal_id: null,
           sort_order: k,
           created_by: null,

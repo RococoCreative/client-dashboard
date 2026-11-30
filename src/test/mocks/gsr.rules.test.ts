@@ -3,8 +3,10 @@
 // who changes what on a review (0038's update policy, guard_review_employee_fields as 0049 left
 // it), goal writes in a closed, locked or omitted month (guard_goal_frozen, 0055), what the person
 // may change on a goal someone else set (guard_goal_owner, 0047), who reads and writes notes
-// (0021, 0038, guard_goal_note_frozen 0055), and the private steps of a yearly goal, its owner's
-// alone (0021). The wording is the database's, so an error line in a page test reads as it would live.
+// (0021, 0038, guard_goal_note_frozen 0055), the private steps of a yearly goal, its owner's
+// alone (0021), and a cycle's cadence and dates once a review in it is signed off
+// (guard_review_cycle_period, 0055). The wording is the database's, so an error line in a page
+// test reads as it would live.
 //
 // Who is acting is set with setActingPerson, as mocks/gsrOnDemand.test.ts does.
 import { afterEach, describe, expect, it } from "vitest";
@@ -20,6 +22,7 @@ import {
   deleteGoal,
   deleteGoalNote,
   ensureReview,
+  getCycle,
   getReview,
   listCompanyReviews,
   listCycleReviews,
@@ -30,6 +33,7 @@ import {
   omitFromCycle,
   saveGoalSteps,
   updateGoal,
+  updateCycle,
   updateGoalNote,
   updateReview,
 } from "./gsr.ts";
@@ -308,5 +312,38 @@ describe("GSR mock: a yearly goal's private steps (0021)", () => {
     );
     const saved = await saveGoalSteps({ goal_id: "klasik-goal-9", company_id: klasik, employee_id: sam, action_steps: [{ text: "Pick the job", done: false }] });
     expect(saved.action_steps).toEqual([{ text: "Pick the job", done: false }]);
+  });
+});
+
+describe("GSR mock: a cycle holding a signed-off review (guard_review_cycle_period, 0055)", () => {
+  const FIXED = "This cycle has a review that is signed off, so its cadence and dates stay as they are. Reopen that review first.";
+  // Riley's September month is locked in, so September holds a signed-off review.
+  const quarter = "klasik-cycle-overlapping";
+
+  it("refuses a change to its cadence or dates and leaves the cycle as it was", async () => {
+    const before = await getCycle(september);
+    await expect(updateCycle(september, { period_end: "2026-09-29" })).rejects.toThrow(FIXED);
+    await expect(updateCycle(september, { period_start: "2026-09-02" })).rejects.toThrow(FIXED);
+    await expect(updateCycle(september, { cadence: "quarterly" })).rejects.toThrow(FIXED);
+    expect(await getCycle(september)).toMatchObject({ cadence: before.cadence, period_start: before.period_start, period_end: before.period_end });
+  });
+
+  it("still takes its name and theme, and the dates it already has", async () => {
+    const before = await getCycle(september);
+    try {
+      const saved = await updateCycle(september, { name: "September GSR", theme: "Courage", period_start: before.period_start, period_end: before.period_end });
+      expect(saved).toMatchObject({ name: "September GSR", theme: "Courage" });
+    } finally {
+      await updateCycle(september, { name: before.name, theme: before.theme });
+    }
+  });
+
+  it("moves the dates of a cycle with no signed-off review", async () => {
+    const before = await getCycle(quarter);
+    try {
+      expect((await updateCycle(quarter, { period_end: "2026-09-29" })).period_end).toBe("2026-09-29");
+    } finally {
+      await updateCycle(quarter, { period_end: before.period_end });
+    }
   });
 });

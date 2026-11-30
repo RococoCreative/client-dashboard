@@ -6,8 +6,8 @@
 // fixtures.ts, as in mocks/gsrOnDemand.ts: the hub a page test rendered, or one a unit test set with
 // setActingPerson, else the demo persona of the address. Who reads and writes is 0038's policies
 // (0020 for an employee opening their own month, 0021 for notes and private steps); what a write may
-// change is guard_review_employee_fields (0049), guard_goal_owner (0047), guard_goal_frozen and
-// guard_goal_note_frozen (0055). A read hands back only the rows a policy lets through; an update or
+// change is guard_review_employee_fields (0049), guard_goal_owner (0047), guard_goal_frozen,
+// guard_goal_note_frozen and guard_review_cycle_period (0055). A read hands back only the rows a policy lets through; an update or
 // delete no policy reaches is the service's "not changed"; an insert no policy admits is row level
 // security's refusal.
 import type {
@@ -31,6 +31,7 @@ import type {
 import { NOT_CHANGED_MESSAGE } from "../../lib/errors.ts";
 import { fromAll, personaFromLocation, personaIn } from "../fixtures.ts";
 import { ROLE_RANK, hasFullScope, isCompanyAdminRole, isLeadRole } from "../../lib/people.ts";
+import { cycleDatesFixed } from "../../lib/gsr/cycles.ts";
 import { mockGsrStatus, patchMockGsrDiscussion } from "./gsrOnDemand.ts";
 import { gsrModeOf } from "./companies.ts";
 import { onPersonDeleted, peopleOf } from "./profiles.ts";
@@ -232,8 +233,10 @@ export async function getCycle(id: string): Promise<ReviewCycle> {
 }
 export type CycleInput = Pick<ReviewCycle, "company_id" | "name" | "cadence" | "period_start" | "period_end"> & Partial<Pick<ReviewCycle, "theme" | "theme_description" | "status">>;
 // guard_review_cycle_period (0047): a company on demand opens no GSR month, by insert or by turning
-// a review cycle into one (updateCycle). A company on periods is never reached.
+// a review cycle into one (updateCycle). A company on periods is never reached. Since 0055 it also
+// keeps the cadence and dates of a cycle holding a signed-off review.
 const NO_GSR_MONTH = "This company has GSRs on demand, so it opens no GSR months.";
+const CYCLE_DATES_FIXED = "This cycle has a review that is signed off, so its cadence and dates stay as they are. Reopen that review first.";
 
 export async function createCycle(input: CycleInput): Promise<ReviewCycle> {
   if (input.cadence === "monthly" && gsrModeOf(input.company_id) === "on_demand") throw new Error(NO_GSR_MONTH);
@@ -250,6 +253,11 @@ export async function updateCycle(id: string, patch: Partial<Omit<CycleInput, "c
   // company on demand, but a moved company has none left; the fixtures keep RBA's months for the
   // tests that switch RBA's format, and those still open and close them.
   if (cycle && patch.cadence === "monthly" && cycle.cadence !== "monthly" && gsrModeOf(cycle.company_id) === "on_demand") throw new Error(NO_GSR_MONTH);
+  // guard_review_cycle_period (0055): a cycle holding a signed-off review keeps its cadence and
+  // dates. Every review counts, whoever is asking, as the trigger reads them all; sending the values
+  // the cycle already has is no change.
+  const moves = (["cadence", "period_start", "period_end"] as const).some((key) => patch[key] !== undefined && patch[key] !== cycle?.[key]);
+  if (cycle && moves && cycleDatesFixed(reviews, cycle.id)) throw new Error(CYCLE_DATES_FIXED);
   return patchIn(cycles, id, { ...patch, updated_at: now() } as Partial<ReviewCycle>);
 }
 export async function deleteCycle(id: string): Promise<void> {
@@ -428,7 +436,7 @@ export type GoalInput = { company_id: string; employee_id: string; title: string
 // Who set the goal is stamped as the database stamps it (guard_goal_owner): the person signed in,
 // or, for a goal carried forward, whoever set the one it came from.
 export async function createGoal(input: GoalInput): Promise<Goal> {
-  const draft: Goal = { id: nextId("goal"), is_focus: false, cycle_id: null, review_id: null, description: null, status: "not_started", action_steps: [], progress: 0, scope: "cycle", year: null, carried_from_goal_id: null, outcome_note: null, progress_notes: null, sort_order: 0, created_by: null, created_at: now(), updated_at: now(), ...input };
+  const draft: Goal = { id: nextId("goal"), is_focus: false, cycle_id: null, review_id: null, description: null, status: "not_started", action_steps: [], progress: 0, scope: "cycle", year: null, carried_from_goal_id: null, outcome_note: null, sort_order: 0, created_by: null, created_at: now(), updated_at: now(), ...input };
   refuseFrozenGoal(draft.company_id, null, draft);
   if (!mayHoldGoal(draft)) throw new Error(rlsRefusal("goals"));
   const source = goals.find((g) => g.id === draft.carried_from_goal_id && g.employee_id === draft.employee_id);

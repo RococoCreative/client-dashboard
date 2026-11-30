@@ -268,6 +268,14 @@ export function cycleOmitted<P extends { id: string; is_active: boolean }>(
   return people.filter((p) => p.is_active && isOmitted(omissions, cycleId, p.id) && !roster.includes(p));
 }
 
+// Whether a cycle's cadence and dates are fixed: once any review in it is signed off, the
+// database keeps them as they are (guard_review_cycle_period, 0055) until that review is reopened,
+// while its name, theme and status still change. Any review counts, an omitted person's included,
+// because the database asks of every review in the cycle.
+export function cycleDatesFixed(reviews: Array<{ cycle_id: string | null; status: string }>, cycleId: string): boolean {
+  return reviews.some((r) => r.cycle_id === cycleId && r.status === "complete");
+}
+
 // The cycles one person is left out of, read the way cycleRoster reads them: an omission never
 // reaches a review of theirs that is signed off. Their own screens (My GSR, the dashboard, the
 // person page, the review) ask this rather than the omission rows, so they agree with the roster.

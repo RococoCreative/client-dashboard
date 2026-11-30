@@ -88,9 +88,11 @@ export function signedOffGsrLine(
 // Review with no pillar scoring, so it never has a review score (scoreOfRecord), and it starts
 // later than the quarter it sits inside. Reading the score off the newest row therefore shows a
 // blank ring and hides a finished, rated review one line below it. Every screen that puts a
-// number on a person reads that number from here instead.
+// number on a person reads that number from here instead. A review signed off with pillars whose
+// weights total 0 has a result and no overall at all, so it is passed over too, rather than
+// reading "-" as the latest score over a real one below it.
 export function latestScoredReview(rows: ReviewHistoryRow[]): ReviewHistoryRow | null {
-  return rows.find((row) => row.result !== null) ?? null;
+  return rows.find((row) => row.result !== null && row.result.overall !== null) ?? null;
 }
 
 // A person's latest GSR score of record: the score locked in on a GSR, never a live tally. On
