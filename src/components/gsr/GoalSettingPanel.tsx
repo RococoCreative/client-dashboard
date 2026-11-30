@@ -150,6 +150,7 @@ export default function GoalSettingPanel({
   review,
   cycle,
   previousCycle,
+  today,
   cycles,
   goals,
   notes,
@@ -169,6 +170,8 @@ export default function GoalSettingPanel({
   review: Review;
   cycle: ReviewCycle;
   previousCycle: ReviewCycle | null;
+  // The company's date (companyToday), which last month settles by.
+  today: string;
   // Every cycle this company has, so a carried goal can name the cycle it actually came from
   // rather than whichever one happens to be the previous one now.
   cycles: ReviewCycle[];
@@ -215,7 +218,7 @@ export default function GoalSettingPanel({
   const canEdit = canWork && open && !frozen && !omitted;
   const year = cycleYear(cycle);
   const { thisCycle, lastCycle } = splitGoals(goals, { cycleId: cycle.id, previousCycleId: previousCycle?.id ?? null, year });
-  const lastSettled = previousCycle ? cycleSettled(previousCycle) : true;
+  const lastSettled = previousCycle ? cycleSettled(previousCycle, today) : true;
 
   // Where a carried goal came from is a property of the link, not of "the previous cycle".
   // Reading it off previousCycle named the wrong month whenever a skipped month was created later

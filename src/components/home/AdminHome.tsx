@@ -48,7 +48,9 @@ import { listSnapshots } from "../../services/financials.ts";
 import { listCampaigns } from "../../services/marketing.ts";
 import { deriveSnapshot, periodLabel } from "../../lib/financials.ts";
 import { liveCampaignTotals } from "../../lib/marketing.ts";
-import { averageScore, computeReviewScore, hasScoredItem, pillarsForReview } from "../../lib/gsr/scoring.ts";
+import { averageScore } from "../../lib/gsr/scoring.ts";
+import { scoreOfRecord } from "../../lib/gsr/history.ts";
+import { companyToday } from "../../lib/wins.ts";
 import { cycleOmitted, cycleProgress, cycleRoster, cyclesInPlay, sectionOf, type HubSection } from "../../lib/gsr/cycles.ts";
 import { formatDate, formatMoney, formatPercent, pluralize } from "../../lib/format.ts";
 import { canSeeDivisions, hasAccount, isCompanyAdminRole, isDivisionLimited, viewerDivisions } from "../../lib/people.ts";
@@ -66,6 +68,9 @@ export default function AdminHome() {
   const year = new Date().getFullYear();
   const links = useHomeLinks(company!);
   const onDemand = company!.gsr_mode === "on_demand";
+  // The company's date: which cycles are in play and whether one's period is over follow the
+  // company's clock, never the viewer's device.
+  const today = companyToday(company!.time_zone);
 
   const state = useAsync(async () => {
     const [people, cycles, pillars, companyGoals, recentSops, allSops, resources, snapshots, campaigns, own, omissions] = await Promise.all([
@@ -86,7 +91,7 @@ export default function AdminHome() {
     // has ended but which nobody has closed yet. Reading fewer is how a finished review goes
     // missing from this page.
     // A company on demand has no GSR months, so only its scored cycles are live here.
-    const live = onDemand ? cyclesInPlay(cycles).filter((c) => sectionOf(c.cadence) !== "gsr") : cyclesInPlay(cycles);
+    const live = onDemand ? cyclesInPlay(cycles, today).filter((c) => sectionOf(c.cadence) !== "gsr") : cyclesInPlay(cycles, today);
     let reviews: Review[] = [];
     let scores: ReviewScore[] = [];
     if (live.length > 0) {
@@ -94,7 +99,7 @@ export default function AdminHome() {
       scores = await listScoresForReviews(reviews.map((r) => r.id));
     }
     return { people, cycles, live, pillars, reviews, scores, companyGoals, recentSops, allSops, resources, snapshots, campaigns, omissions, ...own };
-  }, [companyId, showManualFinancials, profile.id, profile.job_role_id, year, onDemand]);
+  }, [companyId, showManualFinancials, profile.id, profile.job_role_id, year, onDemand, today]);
 
   // The division split, read only for someone allowed to see it, and only past the divisions
   // themselves when the company has some. Null means the combined picture alone.
@@ -136,7 +141,7 @@ export default function AdminHome() {
     );
   }
 
-  const { people: everyone, live, pillars, reviews, scores, companyGoals, recentSops, allSops, resources, snapshots, campaigns, omissions, jobRole, financials } = state.data;
+  const { people: everyone, cycles, live, pillars, reviews, scores, companyGoals, recentSops, allSops, resources, snapshots, campaigns, omissions, jobRole, financials } = state.data;
   // The people every tile and cycle card below counts: the whole company, or one division.
   const splitData = split.data;
   const activeScope = splitData && (scope === COMBINED || splitData.divisions.some((d) => d.id === scope)) ? scope : COMBINED;
@@ -148,9 +153,11 @@ export default function AdminHome() {
   // Reviews cover the whole active roster. Someone set up but not invited yet is reviewed like
   // anyone else; the only difference is that they cannot open it until they sign in.
   const notInvited = activePeople.filter((p) => !hasAccount(p)).length;
+  // Each review's score of record (scoreOfRecord): signed off, scored, and never a month.
+  const cycleOf = (review: Review) => cycles.find((c) => c.id === review.cycle_id) ?? null;
   const scored = reviews.map((r) => {
     const own = scores.filter((s) => s.review_id === r.id);
-    return { review: r, score: r.status === "complete" && hasScoredItem(own) ? computeReviewScore(pillarsForReview(r, pillars), own).overall : null };
+    return { review: r, score: scoreOfRecord(r, cycleOf(r), pillars, own)?.overall ?? null };
   });
   // Who each live cycle covers (cycleRoster: everybody active, plus anyone deactivated since whose
   // review in it was signed off, less anyone omitted from it), read once and used by the tiles,
@@ -217,6 +224,7 @@ export default function AdminHome() {
             people={rosterOf(c.id)}
             omittedCount={cycleOmitted(people, reviews, c.id, omissions).length}
             scored={scored}
+            today={today}
           />
         ))}
       </div>

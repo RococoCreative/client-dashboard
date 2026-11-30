@@ -20,6 +20,7 @@ import { gsrCycleInPlay, reviewPath } from "../../../lib/gsr/cycles.ts";
 import { errorMessage } from "../../../lib/errors.ts";
 import { displayName } from "../../../lib/format.ts";
 import { ledBy } from "../../../lib/people.ts";
+import { companyToday } from "../../../lib/wins.ts";
 import { REVIEW_STATUS_LABELS, type Profile, type Review, type ReviewCycle } from "../../../types/database.ts";
 import type { PersonRecord, PersonTabProps } from "../../../pages/people/personTabs.ts";
 
@@ -41,11 +42,13 @@ function ThisMonthGsrCard({
   reviews: Review[];
   omittedCycleIds: string[];
 }) {
+  const { company } = useHub();
   const navigate = useNavigate();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   if (!cycles.some((c) => c.cadence === "monthly")) return null;
-  const cycle = gsrCycleInPlay(cycles);
+  // The month in play by the company's date, never the viewer's device clock.
+  const cycle = gsrCycleInPlay(cycles, companyToday(company!.time_zone));
   const review = cycle ? (reviews.find((r) => r.cycle_id === cycle.id) ?? null) : null;
   const first = displayName(person).split(" ")[0];
 

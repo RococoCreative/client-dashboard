@@ -18,11 +18,12 @@ import GsrPeriodLine from "../../gsr/onDemand/GsrPeriodLine.tsx";
 import DeliverablesPanel from "../DeliverablesPanel.tsx";
 import { REVIEW_STATUS_TONE } from "../../status.ts";
 import { useHub } from "../../../context/HubContext.tsx";
-import { scoreProfile } from "../../../lib/gsr/scoring.ts";
+import { roundScore, scoreProfile } from "../../../lib/gsr/scoring.ts";
 import { latestScoredReview, previousCompletedReview, reviewHistory } from "../../../lib/gsr/history.ts";
 import { reviewPath, scoredCycleInPlay } from "../../../lib/gsr/cycles.ts";
 import { scoreGsrMonths } from "../../../lib/gsr/goals.ts";
 import { formatPeriod } from "../../../lib/format.ts";
+import { companyToday } from "../../../lib/wins.ts";
 import { REVIEW_STATUS_LABELS } from "../../../types/database.ts";
 import type { PersonTabProps } from "../../../pages/people/personTabs.ts";
 
@@ -43,7 +44,8 @@ export default function PersonReviews({
   // For a company that scores its GSRs: where the locked-in months inside the open scored review
   // stand. The same scored cycle the person's own dashboard reads, found among scored cycles first.
   const gsrPillar = pillars.find((p) => p.scoring_type === "gsr_goals" && p.is_active) ?? null;
-  const scoredCycle = scoredCycleInPlay(cycles);
+  // Found by the company's date, never the viewer's device clock.
+  const scoredCycle = scoredCycleInPlay(cycles, companyToday(company!.time_zone));
   const gsrQuarter = gsrPillar && scoredCycle && !onDemand ? scoreGsrMonths(scoredCycle, cycles, goals, reviews, gsrPillar.required_goals, omittedCycleIds) : null;
 
   const rows = reviewHistory(reviews, cycles, pillars, scores);
@@ -74,7 +76,7 @@ export default function PersonReviews({
       {ratingPillars.length > 0 ? (
         <Section
           eyebrow="Impact score"
-          title={profileScore.overall > 0 || impact.length > 0 ? String(profileScore.overall) : "Not rated yet"}
+          title={profileScore.overall !== null && (profileScore.overall > 0 || impact.length > 0) ? String(profileScore.overall) : "Not rated yet"}
           description={
             baseline
               ? `${isAdmin ? "Set here" : "Set by an admin"} and trued up before each review; frozen into the review at sign-off. Compared with ${baseline.cycle?.name ?? "the last review"}.`
@@ -104,7 +106,7 @@ export default function PersonReviews({
                   <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
                     <p className="text-[11px] font-medium uppercase tracking-label text-ink-3">{pillar.name}</p>
                     <span className={`tnum text-sm ${summary?.score === null || summary?.score === undefined ? "text-ink-3" : "text-heading"}`}>
-                      {summary?.score === null || summary?.score === undefined ? "-" : Math.round(summary.score)}
+                      {summary?.score === null || summary?.score === undefined ? "-" : roundScore(summary.score)}
                     </span>
                   </div>
                   {own.length === 0 ? (
@@ -219,7 +221,7 @@ export default function PersonReviews({
                   {latestScored.result.pillars.map((p) => (
                     <li key={p.pillarId} className="flex justify-between gap-3">
                       <span className="text-ink-2">{p.name}</span>
-                      <span className="tnum text-ink">{p.score === null ? "-" : Math.round(p.score)}</span>
+                      <span className="tnum text-ink">{p.score === null ? "-" : roundScore(p.score)}</span>
                     </li>
                   ))}
                 </ul>

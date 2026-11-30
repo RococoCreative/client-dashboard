@@ -21,6 +21,7 @@ import { listCycles, listGoals } from "../../services/gsr.ts";
 import { listCompanyProfiles } from "../../services/profiles.ts";
 import { goalOutcome, goalSettled, rankGoals, type GoalOutcome } from "../../lib/gsr/goals.ts";
 import { displayName, pluralize } from "../../lib/format.ts";
+import { companyToday } from "../../lib/wins.ts";
 import { GOAL_KIND_LABELS, type Goal } from "../../types/database.ts";
 
 const OUTCOME_LABELS: Record<GoalOutcome, string> = { hit: "Hit", miss: "Missed", open: "In progress" };
@@ -28,7 +29,9 @@ const OUTCOME_LABELS: Record<GoalOutcome, string> = { hit: "Hit", miss: "Missed"
 export default function PeopleGoalsPanel() {
   const { company } = useHub();
   const companyId = company!.id;
-  const thisYear = new Date().getFullYear();
+  // The company's date: a goal settles, and the year turns, by the company's clock.
+  const today = companyToday(company!.time_zone);
+  const thisYear = Number(today.slice(0, 4));
   const [year, setYear] = useState(thisYear);
 
   const state = useAsync(async () => {
@@ -45,7 +48,7 @@ export default function PeopleGoalsPanel() {
   const bhags = goals.filter((g) => g.scope === "bhag");
   const years = [...new Set([thisYear, ...yearly.map((g) => g.year ?? thisYear)])].sort((a, b) => b - a);
   const shown = yearly.filter((g) => (g.year ?? thisYear) === year);
-  const outcome = (goal: Goal) => goalOutcome(goal, goalSettled(goal, cycles));
+  const outcome = (goal: Goal) => goalOutcome(goal, goalSettled(goal, cycles, today));
   const hit = shown.filter((g) => outcome(g) === "hit").length;
   const roster = people
     .filter((p) => p.is_active)

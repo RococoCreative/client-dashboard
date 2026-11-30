@@ -23,6 +23,7 @@ import { displayName, todayIso } from "../../lib/format.ts";
 import { hasModule } from "../../lib/modules.ts";
 import { directReports, hasAccount } from "../../lib/people.ts";
 import { isOverdue } from "../../lib/tasks.ts";
+import { companyToday } from "../../lib/wins.ts";
 import { listCycleReviews } from "../../services/gsr.ts";
 import { listTasks } from "../../services/tasks.ts";
 import { REVIEW_STATUS_LABELS, ROLE_LABELS, type CycleOmission, type Profile, type Review, type ReviewCycle, type TaskWithSteps } from "../../types/database.ts";
@@ -86,7 +87,7 @@ export default function TeamBlock({
   // Direct reports only, out of the people the viewer leads. A past employee is not current team.
   const reports = directReports(viewer, people).sort((a, b) => displayName(a).localeCompare(displayName(b)));
   // The same month My GSR and the GSR card open: the one covering today, else the latest still open.
-  const cycle = gsrCycleInPlay([...cycles]);
+  const cycle = gsrCycleInPlay([...cycles], companyToday(company!.time_zone));
   const any = reports.length > 0;
   const state = useAsync(async () => {
     if (!any) return { reviews: [] as Review[], tasks: [] as TaskWithSteps[] };

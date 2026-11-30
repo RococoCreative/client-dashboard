@@ -61,6 +61,7 @@ import { PREVIOUS_STATUS_TONE, REVIEW_STATUS_TONE } from "../../components/statu
 import { useHub } from "../../context/HubContext.tsx";
 import { hasModule } from "../../lib/modules.ts";
 import { ledBy } from "../../lib/people.ts";
+import { companyToday } from "../../lib/wins.ts";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { assertInCompany } from "../../lib/tenancy.ts";
 import { createScore, deleteScore, getCycle, getReview, listCompanyGoals, listCriteria, listCycleOmissions, listCycles, listEmployeeReviews, listGoalNotes, listGoals, listImpactScores, listPillars, listReviewScores, type ReviewPatch, updateReview, updateScore } from "../../services/gsr.ts";
@@ -75,7 +76,7 @@ import { listProjects } from "../../services/projects.ts";
 import { listReviewProjectNotes } from "../../services/reviewProjectNotes.ts";
 import { listPersonGsrs } from "../../services/gsrOnDemand.ts";
 import { monthOf } from "../../lib/scorecard.ts";
-import { computeReviewScore, countCriteria, hasScoredItem, lineItemPercent, pillarsForReview, scoreInputsForReview, signedOffBarDetail, weightTotal, type ScoreInput } from "../../lib/gsr/scoring.ts";
+import { computeReviewScore, countCriteria, hasScoredItem, lineItemPercent, pillarsForReview, roundScore, scoreInputsForReview, signedOffBarDetail, weightTotal, type ScoreInput } from "../../lib/gsr/scoring.ts";
 import { SECTION_MY, cyclePath, cycleSettled, cycleYear, monthsWithin, omittedCycleIdsFor, previousCycle, reviewPath, sectionOf } from "../../lib/gsr/cycles.ts";
 import { goalOutcome, hitCount, lockedMonthsIn, monthLocked, monthTotal, scoreGsrMonths, scoreMonth, type GsrMonthsFigure } from "../../lib/gsr/goals.ts";
 import { gsrsCountedIn, scoreGsrsInPeriod } from "../../lib/gsr/onDemand.ts";
@@ -326,6 +327,8 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
 
   const { review, cycle, cycles, pillars, criteria, scores, people, goals, directory, kpis, companyGoals, impact, personReviews, roleGoals, notes, omissions, assignments, projects, projectNotes, metrics, entries, goalTasks, personGsrs, reviewMonth, year } = state.data;
   const employee = people.find((p) => p.id === review.employee_id) ?? null;
+  // The company's date: a month reads as settled by the company's clock, never the viewer's device.
+  const today = companyToday(company!.time_zone);
   // Full names by profile id, from the directory, for everyone the page names who is not its subject.
   const names = new Map(directory.map((entry) => [entry.id, entry.full_name?.trim() || "Unnamed"] as const));
   // Written on Mark complete; this is where it is read back, so a signed-off review says who
@@ -383,7 +386,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
               ? `GSR ${gsr?.gsr_score}%`
               : `GSR ${scoreMonth(own, gsrPillars[0].required_goals)}% so far, not locked in`
             : null;
-        return { month, gsr, score, tally: hitCount(own, cycleSettled(month)), open: own.filter((g) => goalOutcome(g, cycleSettled(month)) === "open").length };
+        return { month, gsr, score, tally: hitCount(own, cycleSettled(month, today)), open: own.filter((g) => goalOutcome(g, cycleSettled(month, today)) === "open").length };
       });
   // Marking a month's GSR complete locks its score in, where the company scores its GSRs (0023).
   const monthGoals = monthly ? goals.filter((g) => g.scope === "cycle" && g.cycle_id === cycle.id) : [];
@@ -827,6 +830,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
             review={review}
             cycle={cycle}
             previousCycle={lastMonth}
+            today={today}
             cycles={cycles}
             goals={goals}
             notes={notes}
@@ -902,7 +906,11 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
                 {shownPillars.length === 0 ? <p className="text-sm text-ink-2">No pillars configured yet.</p> : null}
               </div>
             </div>
-            {weightTotal(pillarsForReview(review, pillars)) !== 100 && shownPillars.length > 0 ? (
+            {shownPillars.length > 0 && weightTotal(pillarsForReview(review, pillars)) === 0 ? (
+              // Nothing to weigh the pillars by, so there is no overall at all (scoring.ts), and
+              // nothing is normalized.
+              <p className="mt-3 text-[12px] text-warning">No pillar carries any weight, so this review has no score. Set the pillar weights in GSR settings.</p>
+            ) : shownPillars.length > 0 && weightTotal(pillarsForReview(review, pillars)) !== 100 ? (
               <p className="mt-3 text-[12px] text-warning">Pillar weights total {formatNumber(weightTotal(pillarsForReview(review, pillars)))}%, not 100%. Scores are normalized; fix this in GSR settings.</p>
             ) : null}
           </Section>
@@ -962,7 +970,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
                   description={pillar.description ?? undefined}
                   actions={
                     <span className={`tnum text-lg font-medium ${summary?.score === null || summary?.score === undefined ? "text-ink-3" : "text-heading"}`}>
-                      {summary?.score === null || summary?.score === undefined ? "-" : Math.round(summary.score)}
+                      {summary?.score === null || summary?.score === undefined ? "-" : roundScore(summary.score)}
                     </span>
                   }
                 >

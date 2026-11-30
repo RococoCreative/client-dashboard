@@ -20,6 +20,7 @@ import { useAsync } from "../../hooks/useAsync.ts";
 import { ensureReview, listCycleOmissions, listCycles, listEmployeeReviews } from "../../services/gsr.ts";
 import { gsrCycleInPlay, omittedCycleIdsFor } from "../../lib/gsr/cycles.ts";
 import { errorMessage } from "../../lib/errors.ts";
+import { companyToday } from "../../lib/wins.ts";
 import MyGsrOnDemand from "../../components/gsr/onDemand/MyGsrOnDemand.tsx";
 import MyTabs from "./MyTabs.tsx";
 import ReviewPage from "./ReviewPage.tsx";
@@ -27,6 +28,8 @@ import ReviewPage from "./ReviewPage.tsx";
 function MyGsrOnPeriods() {
   const { company, profile } = useHub();
   const companyId = company!.id;
+  // The company's date, which the month in play is found by.
+  const today = companyToday(company!.time_zone);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
 
@@ -34,11 +37,11 @@ function MyGsrOnPeriods() {
     const [cycles, reviews, omissions] = await Promise.all([listCycles(companyId), listEmployeeReviews(companyId, profile.id), listCycleOmissions(companyId)]);
     // The month to work in: the one covering today, else the latest month still open after its
     // period ended, so a quarter covering today never hides a GSR the person still has to finish.
-    const cycle = gsrCycleInPlay(cycles);
+    const cycle = gsrCycleInPlay(cycles, today);
     const review = cycle ? (reviews.find((r) => r.cycle_id === cycle.id) ?? null) : null;
     const omitted = cycle ? omittedCycleIdsFor(omissions, reviews, profile.id).includes(cycle.id) : false;
     return { cycle, review, omitted };
-  }, [companyId, profile.id]);
+  }, [companyId, profile.id, today]);
 
   async function start() {
     const cycle = state.data?.cycle;

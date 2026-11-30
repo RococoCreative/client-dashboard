@@ -45,7 +45,7 @@ import {
   updateCycle,
 } from "../../services/gsr.ts";
 import { listCompanyProfiles } from "../../services/profiles.ts";
-import { averageScore } from "../../lib/gsr/scoring.ts";
+import { averageScore, roundScore } from "../../lib/gsr/scoring.ts";
 import { scoreOfRecord } from "../../lib/gsr/history.ts";
 import {
   CADENCE_LABELS,
@@ -504,12 +504,12 @@ export default function CyclePage() {
                           const pillar = result?.pillars.find((x) => x.pillarId === p.id);
                           return (
                             <td key={p.id} role="cell" data-label={p.name} className={`${tdClass} tnum text-right text-ink-2 ${scored ? STACKED_SCORE : STACKED_NO_SCORE}`}>
-                              {pillar?.score === null || pillar?.score === undefined ? "-" : Math.round(pillar.score)}
+                              {pillar?.score === null || pillar?.score === undefined ? "-" : roundScore(pillar.score)}
                             </td>
                           );
                         })}
                         <td role="cell" data-label="Overall" className={`${tdClass} tnum text-right font-medium ${bandClass(result?.overall ?? null)} ${scored ? STACKED_SCORE : STACKED_NO_SCORE}`}>
-                          {result ? result.overall : "-"}
+                          {result?.overall ?? "-"}
                         </td>
                       </>
                     ) : null}

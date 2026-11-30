@@ -32,13 +32,14 @@ import { useAsync } from "../../hooks/useAsync.ts";
 import { listCompanyGoals, listCriteria, listCycleOmissions, listCycles, listEmployeeReviews, listGoals, listImpactScores, listPillars, listScoresForReviews } from "../../services/gsr.ts";
 import { listCompanyProfiles } from "../../services/profiles.ts";
 import { listRecentSops } from "../../services/sops.ts";
-import { scoreProfile } from "../../lib/gsr/scoring.ts";
+import { roundScore, scoreProfile } from "../../lib/gsr/scoring.ts";
 import { gsrCycleInPlay, omittedCycleIdsFor, reviewPath, scoredCycleInPlay } from "../../lib/gsr/cycles.ts";
 import { goalOutcome, goalPeriodLabel, goalSettled, rankGoals, scoreGsrMonths, stepsTaken } from "../../lib/gsr/goals.ts";
 import { latestScoredReview, previousCompletedReview, reviewHistory } from "../../lib/gsr/history.ts";
 import { displayName, formatPeriod, pluralize } from "../../lib/format.ts";
 import { directReports } from "../../lib/people.ts";
 import { hasModule } from "../../lib/modules.ts";
+import { companyToday } from "../../lib/wins.ts";
 import { GOAL_KIND_LABELS, GOAL_STATUS_LABELS, REVIEW_STATUS_LABELS, type Profile } from "../../types/database.ts";
 import MyScorecard from "./MyScorecard.tsx";
 import RecentSops from "./RecentSops.tsx";
@@ -53,6 +54,9 @@ export default function EmployeeHome() {
   // A manager gets their team under their own GSR. Admins never reach this dashboard.
   const lead = isLead && !isAdmin;
   const onDemand = company!.gsr_mode === "on_demand";
+  // The company's date: the month in play, the quarter in play and whether a goal is settled all
+  // follow the company's clock, never the viewer's device.
+  const today = companyToday(company!.time_zone);
 
   const state = useAsync(async () => {
     const [reviews, pillars, criteria, impact, goals, recentSops, cycles, companyGoals, own, omissions, people] = await Promise.all([
@@ -91,11 +95,11 @@ export default function EmployeeHome() {
     const baselineScores = baseline ? scores.filter((s) => s.review_id === baseline.review.id) : [];
     // The month covering today, else the latest one still open after its period ended: a quarter
     // covering today must not hide a GSR the person still has to finish (the same month My GSR opens).
-    const gsrCycle = gsrCycleInPlay(cycles);
+    const gsrCycle = gsrCycleInPlay(cycles, today);
     const gsrReview = gsrCycle ? (reviews.find((r) => r.cycle_id === gsrCycle.id) ?? null) : null;
     const omitted = omittedCycleIdsFor(omissions, reviews, profile.id);
     return { reviews, featured, pillars, criteria, impact, baseline, baselineScores, gsrCycle, gsrReview, goals, recentSops, cycles, companyGoals, jobRole, financials, omittedCycleIds: omitted, omissions, people };
-  }, [companyId, profile.id, profile.job_role_id, year, lead]);
+  }, [companyId, profile.id, profile.job_role_id, year, lead, today]);
 
   if (state.error && !state.data) return <Notice tone="error">{state.error}</Notice>;
   if (!state.data) return <SkeletonRows rows={6} />;
@@ -112,7 +116,7 @@ export default function EmployeeHome() {
   // period, cycle and year, so this list and My Goals cannot reach opposite verdicts. The
   // Goals block is the year's goals and the BHAG; the month's live in the GSR block, read role
   // first and personal last, the way the GSR reads them.
-  const openGoals = goals.filter((goal) => goal.scope !== "cycle" && goalOutcome(goal, goalSettled(goal, cycles)) === "open");
+  const openGoals = goals.filter((goal) => goal.scope !== "cycle" && goalOutcome(goal, goalSettled(goal, cycles, today)) === "open");
   const monthGoals = gsrCycle ? rankGoals(goals.filter((g) => g.scope === "cycle" && g.cycle_id === gsrCycle.id)) : [];
   const profileScore = scoreProfile(pillars, criteria, impact);
   const rated = impact.length > 0;
@@ -121,7 +125,7 @@ export default function EmployeeHome() {
   // sign-off, and only once an admin has locked each one in. The quarter is found among scored
   // cycles first, so a month covering today never hides one that is over but still open.
   const gsrPillar = pillars.find((p) => p.scoring_type === "gsr_goals" && p.is_active) ?? null;
-  const scoredCycle = scoredCycleInPlay(cycles);
+  const scoredCycle = scoredCycleInPlay(cycles, today);
   const gsrQuarter = gsrPillar && scoredCycle ? scoreGsrMonths(scoredCycle, cycles, goals, reviews, gsrPillar.required_goals, omittedCycleIds) : null;
   const ratingPillars = pillars.filter((p) => p.scoring_type === "rating" && p.is_active);
   // Up or down since the last signed-off review, per criterion, the way a season's ratings move.
@@ -247,7 +251,7 @@ export default function EmployeeHome() {
           {ratingPillars.length > 0 ? (
             <Section
               eyebrow="Impact score"
-              title={rated ? String(profileScore.overall) : "Not rated yet"}
+              title={rated ? (profileScore.overall === null ? "-" : String(profileScore.overall)) : "Not rated yet"}
               description={baseline ? `Against ${baseline.cycle?.name ?? "your last review"}` : "Set by your manager and trued up before each review."}
             >
               {rated ? (
@@ -256,7 +260,7 @@ export default function EmployeeHome() {
                     {profileScore.pillars.map((p) => (
                       <li key={p.pillarId} className="flex justify-between gap-3">
                         <span className="text-ink-2">{p.name}</span>
-                        <span className="tnum text-ink">{p.score === null ? "-" : Math.round(p.score)}</span>
+                        <span className="tnum text-ink">{p.score === null ? "-" : roundScore(p.score)}</span>
                       </li>
                     ))}
                   </ul>

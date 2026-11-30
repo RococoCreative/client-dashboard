@@ -111,7 +111,7 @@ describe("when a goal's period is over", () => {
     { id: "over", status: "open", period_end: "2026-08-31" },
     { id: "shut", status: "closed", period_end: "2026-12-31" },
   ];
-  const today = new Date(2026, 8, 21);
+  const today = "2026-09-21";
   const yearly = (year: number | null) => ({ scope: "year" as const, year, cycle_id: null });
   const onCycle = (cycleId: string | null) => ({ scope: "cycle" as const, year: null, cycle_id: cycleId });
 
@@ -123,7 +123,7 @@ describe("when a goal's period is over", () => {
 
   it("never settles a BHAG: it stays open until it is hit", () => {
     const bhag = { scope: "bhag" as const, year: null, cycle_id: null };
-    expect(goalSettled(bhag, cycles, new Date(2031, 0, 1))).toBe(false);
+    expect(goalSettled(bhag, cycles, "2031-01-01")).toBe(false);
     expect(goalOutcome({ progress: 60, status: "in_progress", ...bhag }, goalSettled(bhag, cycles, today))).toBe("open");
   });
 
@@ -140,7 +140,7 @@ describe("when a goal's period is over", () => {
     // The employee dashboard passed settled=false for every yearly goal, so a 2026 goal at 40
     // per cent counted as open through 2027 while My Goals printed it as a miss.
     const stale = { progress: 40, status: "in_progress" as const, ...yearly(2026) };
-    expect(goalOutcome(stale, goalSettled(stale, cycles, new Date(2027, 0, 2)))).toBe("miss");
+    expect(goalOutcome(stale, goalSettled(stale, cycles, "2027-01-02"))).toBe("miss");
     expect(goalOutcome(stale, goalSettled(stale, cycles, today))).toBe("open");
   });
 });
@@ -183,6 +183,13 @@ describe("a month's GSRs, for a company that scores them", () => {
     expect(scoreMonth([g("pro", "professional", 50), g("me", "personal", 40)], 2)).toBe(45);
     const base = [g("role", "role", 80), g("pro", "professional", 60)];
     expect(scoreMonth([...base, g("pro-2", "professional", 0, 9), g("me", "personal", 0, 9)], 2)).toBe(scoreMonth(base, 2));
+  });
+
+  it("rounds a month's score exactly on the half, so 113 of 200 locks in at 57", () => {
+    expect(scoreMonth([goal({ kind: "role", progress: 60 }), goal({ kind: "professional", progress: 53 })], 2)).toBe(57);
+    // Totals that land on a half in exact arithmetic, read as a share of 200.
+    const month = (total: number) => [goal({ kind: "role", progress: Math.min(100, total) }), goal({ kind: "professional", progress: Math.max(0, total - 100) })];
+    expect([29, 57, 113, 115].map((total) => scoreMonth(month(total), 2))).toEqual([15, 29, 57, 58]);
   });
 
   it("reads the completion slider, never the action steps", () => {

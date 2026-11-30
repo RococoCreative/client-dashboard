@@ -25,7 +25,8 @@ import { useAsync } from "../../hooks/useAsync.ts";
 import { listFocusTopics } from "../../services/focusTopics.ts";
 import { createCycle, listCompanyReviews, listCycleOmissions, listCycles, listPillars, listScoresForReviews } from "../../services/gsr.ts";
 import { listCompanyProfiles } from "../../services/profiles.ts";
-import { averageScore, computeReviewScore, hasScoredItem, pillarsForReview } from "../../lib/gsr/scoring.ts";
+import { averageScore } from "../../lib/gsr/scoring.ts";
+import { scoreOfRecord } from "../../lib/gsr/history.ts";
 import {
   CADENCE_LABELS,
   SECTION_LABEL,
@@ -308,10 +309,11 @@ export default function CyclesPage({ section }: { section: HubSection }) {
             const roster = cycleRoster(state.data!.people, state.data!.reviews, cycle.id, state.data!.omissions);
             const reviews = state.data!.reviews.filter((r) => r.cycle_id === cycle.id && roster.some((p) => p.id === r.employee_id));
             const progress = cycleProgress(roster, reviews, cycle.id);
+            // Each review's score of record (scoreOfRecord): signed off, scored, never a month.
             const team = averageScore(
               reviews.map((r) => {
                 const own = state.data!.scores.filter((s) => s.review_id === r.id);
-                return r.status === "complete" && hasScoredItem(own) ? computeReviewScore(pillarsForReview(r, state.data!.pillars), own).overall : null;
+                return scoreOfRecord(r, cycle, state.data!.pillars, own)?.overall ?? null;
               }),
             );
             return (

@@ -12,6 +12,7 @@
 // Unrated tasks count nothing toward actual but still count toward target, so a half-reviewed
 // deliverable reads low rather than flattering. That matches the unscored-is-zero rule the
 // review engine follows in scoring.ts.
+import { roundScore } from "./scoring.ts";
 import type { DeliverableTask, EmployeeDeliverable } from "../../types/database.ts";
 
 export const DELIVERABLE_RATINGS = [0, 1, 2, 3] as const;
@@ -61,7 +62,7 @@ export function scoreDeliverable(tasks: Array<Pick<DeliverableTask, "rating">>):
     actual,
     rated,
     total,
-    percent: target === 0 ? null : Math.round((actual / target) * 100),
+    percent: target === 0 ? null : roundScore((actual / target) * 100),
     hit: total > 0 && rated === total && actual >= target,
   };
 }
