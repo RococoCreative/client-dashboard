@@ -20,7 +20,7 @@ import type { Goal, Gsr } from "../../../types/database.ts";
 // What the dialog shows and writes: the score of the goals as they were read again when it opened,
 // and again on confirm, or no score where the company does not score its GSRs. `moved` says the
 // goals changed while the dialog was open.
-type Closing = { score: number; total: number; cap: number; moved?: boolean } | { score: null };
+type Closing = { score: number; total: number; cap: number; moved?: boolean } | { score: null; moved?: boolean };
 
 export default function MarkGsrDone({
   gsr,
@@ -84,7 +84,10 @@ export default function MarkGsrDone({
     setDialogError("");
     try {
       const now = await freshClosing();
-      if (now.score !== null && (closing.score === null || now.score !== closing.score || now.total !== closing.total || now.cap !== closing.cap)) {
+      // Anything other than what the dialog showed, a score that came or went included, is shown
+      // and asked again rather than written.
+      const moved = now.score === null || closing.score === null ? now.score !== closing.score : now.score !== closing.score || now.total !== closing.total || now.cap !== closing.cap;
+      if (moved) {
         setClosing({ ...now, moved: true });
         return;
       }
@@ -110,7 +113,7 @@ export default function MarkGsrDone({
           body={
             closing.score !== null
               ? `${closing.moved ? "Its goals changed since this opened. " : ""}Its goals add up to ${closing.total}% of ${closing.cap}%, as they stand now. Marking it done locks that score in, with its goals and notes. Reopen it to change them.`
-              : "Marking it done puts its goals and notes on record as they stand now. Reopen it to change them."
+              : `${closing.moved ? "This GSR's scoring changed since this opened. " : ""}Marking it done puts its goals and notes on record as they stand now. Reopen it to change them.`
           }
           confirmLabel="Mark done"
           tone="primary"

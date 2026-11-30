@@ -36,7 +36,7 @@ import { listRecentSops } from "../../services/sops.ts";
 import { roundScore, scoreProfile } from "../../lib/gsr/scoring.ts";
 import { gsrCycleInPlay, omittedCycleIdsFor, reviewPath, scoredCycleInPlay } from "../../lib/gsr/cycles.ts";
 import { goalOutcome, goalPeriodLabel, goalSettled, rankGoals, scoreGsrMonths, stepsTaken } from "../../lib/gsr/goals.ts";
-import { latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "../../lib/gsr/history.ts";
+import { NO_GSR_PILLAR, latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "../../lib/gsr/history.ts";
 import { displayName, formatPeriod, pluralize } from "../../lib/format.ts";
 import { directReports } from "../../lib/people.ts";
 import { hasModule } from "../../lib/modules.ts";
@@ -130,7 +130,11 @@ export default function EmployeeHome() {
   const gsrQuarter = gsrPillar && scoredCycle ? scoreGsrMonths(scoredCycle, cycles, goals, reviews, gsrPillar.required_goals, omittedCycleIds) : null;
   // Once the person's review in that cycle is signed off, the line item it was signed off with,
   // never a live tally beside the record.
-  const gsrSignedOff = scoredCycle ? signedOffGsrLine(reviews.find((r) => r.cycle_id === scoredCycle.id), scores, pillars) : undefined;
+  const gsrRecord = scoredCycle ? signedOffGsrLine(reviews.find((r) => r.cycle_id === scoredCycle.id), scores, pillars) : undefined;
+  // Signed off with no GSR pillar at all (before the company scored its GSRs): no GSR line, since
+  // the review never had one; anything else is the line item it holds, or undefined while open.
+  const noGsrLine = gsrRecord === NO_GSR_PILLAR;
+  const gsrSignedOff = gsrRecord === NO_GSR_PILLAR ? undefined : gsrRecord;
   const ratingPillars = pillars.filter((p) => p.scoring_type === "rating" && p.is_active);
   // Up or down since the last signed-off review, per criterion, the way a season's ratings move.
   const moves = criteria
@@ -284,8 +288,8 @@ export default function EmployeeHome() {
                 <p className="text-sm text-ink-2">Your manager sets your ratings on your profile. They show here, with how they move review to review.</p>
               )}
               {onDemand ? (
-                gsrPillar && scoredCycle ? <GsrPeriodLine companyId={companyId} personId={profile.id} cycle={scoredCycle} signedOff={gsrSignedOff} /> : null
-              ) : gsrQuarter && scoredCycle ? (
+                gsrPillar && scoredCycle && !noGsrLine ? <GsrPeriodLine companyId={companyId} personId={profile.id} cycle={scoredCycle} signedOff={gsrSignedOff} /> : null
+              ) : gsrQuarter && scoredCycle && !noGsrLine ? (
                 <GsrQuarterLine cycle={scoredCycle} figure={gsrQuarter} signedOff={gsrSignedOff} />
               ) : null}
             </Section>

@@ -43,7 +43,7 @@ vi.mock("../services/tasks.ts", () => import("../test/mocks/tasks.ts"));
 vi.mock("../services/capabilities.ts", () => import("../test/mocks/capabilities.ts"));
 
 import * as gsrService from "../services/gsr.ts";
-import { createGoal, createPillar, createScore, deleteGoal, deletePillar, deleteScore, ensureReview, getReview, listReviewScores, updateGoal, updateReview } from "../services/gsr.ts";
+import { createCycle, createGoal, createPillar, createScore, deleteCycle, deleteGoal, deletePillar, deleteScore, ensureReview, getReview, listReviewScores, updateGoal, updateReview } from "../services/gsr.ts";
 import { listPersonGsrs } from "../services/gsrOnDemand.ts";
 import { seedMockGsr, setMockGsrMode } from "../test/mocks/gsrOnDemand.ts";
 import MarkGsrDone from "../components/gsr/onDemand/MarkGsrDone.tsx";
@@ -128,6 +128,27 @@ describe("signing off a scored review on periods reads the months again", () => 
     await user.click(within(moved).getByRole("button", { name: "Mark complete" }));
     expect(await screen.findByRole("button", { name: "Reopen" })).toBeInTheDocument();
     expect((await gsrLines(pillar.id))[0]).toMatchObject({ target: 100, actual: 60 });
+  });
+
+  it("counts a month started and locked in after the page loaded", async () => {
+    const user = userEvent.setup();
+    const pillar = await scoresGsrs();
+    renderQuarter();
+    expect(await within(await pillarSection()).findByText("Left out of this review")).toBeInTheDocument();
+    // A July GSR month is started inside Q3 and Jamie's is locked in at 70, all elsewhere.
+    const july = await createCycle({ company_id: RBA.company.id, name: "July 2026", cadence: "monthly", period_start: "2026-07-01", period_end: "2026-07-31" });
+    const month = await ensureReview(july.id, RBA.company.id, jamie.id);
+    await updateReview(month.id, { status: "complete", completed_at: new Date().toISOString(), gsr_score: 70 });
+    onTestFinished(async () => {
+      await updateReview(month.id, { status: "in_progress", completed_at: null });
+      await deleteCycle(july.id);
+    });
+    await user.click(screen.getByRole("button", { name: "Mark complete" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Mark complete" }));
+    const moved = (await screen.findByRole("heading", { name: "Sign off with Monthly GSRs at 70%?" })).closest("[role=dialog]") as HTMLElement;
+    await user.click(within(moved).getByRole("button", { name: "Mark complete" }));
+    expect(await screen.findByRole("button", { name: "Reopen" })).toBeInTheDocument();
+    expect((await gsrLines(pillar.id))[0]).toMatchObject({ target: 100, actual: 70 });
   });
 
   it("writes nothing and says so when the months cannot be read again", async () => {
@@ -218,7 +239,7 @@ describe("a signed-off review reads from its record on the Reviews tab and Home"
     renderWithHub(<PersonPage />, rbaAdmin, { path: `/people/${jamie.id}/reviews`, pattern: "/people/:profileId/:tab?" });
     const line = (await screen.findByText(`Monthly GSRs, ${q3.name}`)).parentElement!.parentElement as HTMLElement;
     expect(within(line).getByText("70%")).toBeInTheDocument();
-    expect(within(line).getByText(/as signed off/)).toBeInTheDocument();
+    expect(within(line).getByText(`Across 1 locked-in month, as ${q3.name} was signed off.`)).toBeInTheDocument();
     expect(within(line).queryByText("88%")).not.toBeInTheDocument();
     expect(within(line).queryByText(/written into the review/)).not.toBeInTheDocument();
   });
@@ -230,8 +251,20 @@ describe("a signed-off review reads from its record on the Reviews tab and Home"
     renderWithHub(<DashboardPage />, employee);
     const line = (await screen.findByText(`Monthly GSRs, ${q3.name}`)).parentElement!.parentElement as HTMLElement;
     expect(within(line).getByText("70%")).toBeInTheDocument();
-    expect(within(line).getByText(/as signed off/)).toBeInTheDocument();
+    expect(within(line).getByText(`Across 1 locked-in month, as ${q3.name} was signed off.`)).toBeInTheDocument();
     expect(within(line).queryByText(/written into the review/)).not.toBeInTheDocument();
+  });
+
+  it("shows no GSR line for a review signed off before the company scored its GSRs", async () => {
+    // Signed off with the pillars of the day, then the company adds Monthly GSRs and locks a month.
+    await updateReview(jamieReview.id, { status: "complete", completed_at: new Date().toISOString(), reviewer_id: alex.id });
+    await scoresGsrs();
+    await lockSeptember(88);
+    renderWithHub(<PersonPage />, rbaAdmin, { path: `/people/${jamie.id}/reviews`, pattern: "/people/:profileId/:tab?" });
+    expect(await screen.findByText("Impact score")).toBeInTheDocument();
+    expect(screen.queryByText(`Monthly GSRs, ${q3.name}`)).not.toBeInTheDocument();
+    expect(screen.queryByText(/was signed off, so it was left out/)).not.toBeInTheDocument();
+    expect(screen.queryByText("88%")).not.toBeInTheDocument();
   });
 
   it("shows the signed-off figure for a company on demand", async () => {
@@ -245,7 +278,7 @@ describe("a signed-off review reads from its record on the Reviews tab and Home"
     renderWithHub(<PersonPage />, onDemandAdmin, { path: `/people/${jamie.id}/reviews`, pattern: "/people/:profileId/:tab?" });
     const line = (await screen.findByText(`GSRs, ${q3.name}`)).parentElement!.parentElement as HTMLElement;
     expect(within(line).getByText("50%")).toBeInTheDocument();
-    expect(within(line).getByText(/as signed off/)).toBeInTheDocument();
+    expect(within(line).getByText(`Across 2 GSRs, as ${q3.name} was signed off.`)).toBeInTheDocument();
     expect(within(line).queryByText("80%")).not.toBeInTheDocument();
   });
 });

@@ -1493,6 +1493,12 @@ describe("monthly GSRs, scored", () => {
     // Jamie's manager marks September complete, which locks it in at 88.
     const month = await ensureReview(september.id, RBA.company.id, rbaReview.employee_id);
     await updateReview(month.id, { status: "complete", completed_at: new Date().toISOString(), gsr_score: 88 });
+    // While the quarter is open, Jamie's Home reads the locked months live, as not yet written.
+    const home = renderWithHub(<DashboardPage />, rbaEmployee);
+    const impact = (await screen.findByText("Impact score")).closest("section") as HTMLElement;
+    expect(within(impact).getByText(`Monthly GSRs, ${RBA.cycles[0].name}`)).toBeInTheDocument();
+    expect(within(impact).getByText("1 month locked in so far; written into the review when it is signed off.")).toBeInTheDocument();
+    home.unmount();
     renderWithHub(<ReviewPage />, rbaAdmin, { path: `/gsr/reviews/${rbaReview.id}`, pattern: "/gsr/reviews/:reviewId" });
     const pillar = (await screen.findByRole("heading", { name: "Monthly GSRs" })).closest("section") as HTMLElement;
     expect(within(pillar).getByText(september.name)).toBeInTheDocument();
@@ -1519,7 +1525,7 @@ describe("monthly GSRs, scored", () => {
     const impact = (await screen.findByText("Impact score")).closest("section") as HTMLElement;
     expect(within(impact).getByText(`Monthly GSRs, ${RBA.cycles[0].name}`)).toBeInTheDocument();
     expect(within(impact).getByText("88%")).toBeInTheDocument();
-    expect(within(impact).getByText(`Across 1 locked-in month, as signed off with ${RBA.cycles[0].name}.`)).toBeInTheDocument();
+    expect(within(impact).getByText(`Across 1 locked-in month, as ${RBA.cycles[0].name} was signed off.`)).toBeInTheDocument();
     expect(within(impact).queryByText(/locked in so far/)).not.toBeInTheDocument();
   });
 

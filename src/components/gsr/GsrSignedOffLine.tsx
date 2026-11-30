@@ -28,7 +28,7 @@ export default function GsrSignedOffLine({
       <div className="min-w-0">
         <p className="text-ink-2">{label}</p>
         <p className="text-[12px] text-ink-3">
-          {line?.target ? `Across ${counted(line.target)}, as signed off with ${cycle.name}.` : `${leftOut} when ${cycle.name} was signed off, so it was left out.`}
+          {line?.target ? `Across ${counted(line.target)}, as ${cycle.name} was signed off.` : `${leftOut} when ${cycle.name} was signed off, so it was left out.`}
         </p>
       </div>
       <span className="tnum text-ink">{percent === null ? "-" : `${percent}%`}</span>

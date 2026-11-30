@@ -1,7 +1,7 @@
 // Pins how a person's review history is ordered and which review carries the score of
 // record: open reviews and locked months never do.
 import { describe, expect, it } from "vitest";
-import { latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "./history.ts";
+import { NO_GSR_PILLAR, latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "./history.ts";
 import type { GsrPillar, Review, ReviewCycle, ReviewScore } from "../../types/database.ts";
 
 const cycle = (id: string, start: string, end: string, cadence = "monthly"): ReviewCycle =>
@@ -116,7 +116,7 @@ describe("the GSR line a signed-off review keeps", () => {
 
   it("reads the frozen line item once the review is complete, and null when the pillar sat out", () => {
     const done = review("r-q3", "Q3 2026", "complete", "2026-09-30T17:00:00Z");
-    expect(signedOffGsrLine(done, [score("r-q3"), line("r-other"), line("r-q3")], all)?.actual).toBe(150);
+    expect(signedOffGsrLine(done, [score("r-q3"), line("r-other"), line("r-q3")], all)).toMatchObject({ id: "r-q3-p-gsr-line", actual: 150 });
     expect(signedOffGsrLine(done, [score("r-q3")], all)).toBeNull();
   });
 
@@ -125,6 +125,19 @@ describe("the GSR line a signed-off review keeps", () => {
       ...review("r-q3", "Q3 2026", "complete", "2026-09-30T17:00:00Z"),
       pillar_snapshot: [{ id: "p-old", name: "Monthly GSRs", weight: 20, scoring_type: "gsr_goals", rating_scale_max: 5, required_goals: 2 }],
     } as Review;
-    expect(signedOffGsrLine(done, [line("r-q3", "p-old")], all)?.pillar_id).toBe("p-old");
+    expect(signedOffGsrLine(done, [line("r-q3", "p-old")], all)).toMatchObject({ pillar_id: "p-old" });
+  });
+
+  it("tells a review signed off with no GSR pillar from one that left it out", () => {
+    // Signed off before the company scored its GSRs: its pillars carry none, whatever today's do.
+    const before = {
+      ...review("r-q3", "Q3 2026", "complete", "2026-09-30T17:00:00Z"),
+      pillar_snapshot: [{ id: "p1", name: "Deliverables", weight: 100, scoring_type: "rating", rating_scale_max: 5, required_goals: 2 }],
+    } as Review;
+    expect(signedOffGsrLine(before, [score("r-q3")], all)).toBe(NO_GSR_PILLAR);
+    // Completed before pillars were kept with a review (0022): today's pillars decide.
+    const older = review("r-q3", "Q3 2026", "complete", "2026-09-30T17:00:00Z");
+    expect(signedOffGsrLine(older, [score("r-q3")], all)).toBeNull();
+    expect(signedOffGsrLine(older, [score("r-q3")], pillars)).toBe(NO_GSR_PILLAR);
   });
 });

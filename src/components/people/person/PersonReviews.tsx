@@ -21,7 +21,7 @@ import DeliverablesPanel from "../DeliverablesPanel.tsx";
 import { REVIEW_STATUS_TONE } from "../../status.ts";
 import { useHub } from "../../../context/HubContext.tsx";
 import { roundScore, scoreProfile } from "../../../lib/gsr/scoring.ts";
-import { latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "../../../lib/gsr/history.ts";
+import { NO_GSR_PILLAR, latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "../../../lib/gsr/history.ts";
 import { reviewPath, scoredCycleInPlay } from "../../../lib/gsr/cycles.ts";
 import { scoreGsrMonths } from "../../../lib/gsr/goals.ts";
 import { formatPeriod } from "../../../lib/format.ts";
@@ -51,7 +51,11 @@ export default function PersonReviews({
   const gsrQuarter = gsrPillar && scoredCycle && !onDemand ? scoreGsrMonths(scoredCycle, cycles, goals, reviews, gsrPillar.required_goals, omittedCycleIds) : null;
   // Once their review in that cycle is signed off, the line item it was signed off with, never a
   // live tally beside the record.
-  const gsrSignedOff = scoredCycle ? signedOffGsrLine(reviews.find((r) => r.cycle_id === scoredCycle.id), scores, pillars) : undefined;
+  const gsrRecord = scoredCycle ? signedOffGsrLine(reviews.find((r) => r.cycle_id === scoredCycle.id), scores, pillars) : undefined;
+  // Signed off with no GSR pillar at all (before the company scored its GSRs): no GSR line, since
+  // the review never had one; anything else is the line item it holds, or undefined while open.
+  const noGsrLine = gsrRecord === NO_GSR_PILLAR;
+  const gsrSignedOff = gsrRecord === NO_GSR_PILLAR ? undefined : gsrRecord;
 
   const rows = reviewHistory(reviews, cycles, pillars, scores);
   // The newest review and the newest scored review are different rows once a monthly Goal
@@ -163,8 +167,8 @@ export default function PersonReviews({
               );
             })}
           </div>
-          {gsrQuarter && scoredCycle ? <GsrQuarterLine cycle={scoredCycle} figure={gsrQuarter} signedOff={gsrSignedOff} /> : null}
-          {onDemand && gsrPillar && scoredCycle ? <GsrPeriodLine companyId={companyId} personId={person.id} cycle={scoredCycle} signedOff={gsrSignedOff} /> : null}
+          {gsrQuarter && scoredCycle && !noGsrLine ? <GsrQuarterLine cycle={scoredCycle} figure={gsrQuarter} signedOff={gsrSignedOff} /> : null}
+          {onDemand && gsrPillar && scoredCycle && !noGsrLine ? <GsrPeriodLine companyId={companyId} personId={person.id} cycle={scoredCycle} signedOff={gsrSignedOff} /> : null}
         </Section>
       ) : null}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

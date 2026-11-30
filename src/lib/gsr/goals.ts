@@ -212,7 +212,7 @@ export function scoreGsrMonths<C extends { id: string; cadence: string; period_s
     const omitted = omittedCycleIds.includes(cycle.id);
     const locked = !omitted && review?.status === "complete" && review.gsr_score !== null ? review.gsr_score : null;
     const live = scoreMonth(goals.filter((g) => g.scope === "cycle" && g.cycle_id === cycle.id), required);
-    return { cycle, locked, live, omitted, signedOff: review?.status === "complete" };
+    return { cycle, locked, live, omitted, signedOff: monthFrozen(review) };
   });
   const counted = months.filter((m) => m.locked !== null);
   return { months, target: counted.length * LOCKED_MONTH_TARGET, actual: counted.reduce((sum, m) => sum + (m.locked ?? 0), 0) };

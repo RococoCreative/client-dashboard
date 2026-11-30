@@ -59,17 +59,24 @@ export function reviewHistory(
     );
 }
 
-// The GSR line item a person's scored review was signed off with: undefined while the review is
-// open or missing, so a screen reads the live figure; once it is complete, the frozen row on its
-// GSR pillar (the one it was signed off with), or null when the pillar sat out with no line item.
+// What a person's scored review holds for its GSRs once it is signed off: undefined while the
+// review is open or missing, so a screen reads the live figure; once it is complete, the frozen row
+// on its GSR pillar (the one it was signed off with), null when that pillar sat out with no line
+// item, or NO_GSR_PILLAR when it was signed off with no GSR pillar at all (one signed off before the
+// company scored its GSRs), so a screen shows no GSR line rather than one it never had. A review
+// completed before pillars were kept with it (0022) reads today's pillars, as the review page does.
 // A signed-off review is the record, so no screen shows a live tally beside it.
+export const NO_GSR_PILLAR = "no_gsr_pillar" as const;
+export type SignedOffGsr = ReviewScore | null | typeof NO_GSR_PILLAR | undefined;
+
 export function signedOffGsrLine(
   review: Pick<Review, "id" | "status" | "pillar_snapshot"> | null | undefined,
   scores: ReviewScore[],
   pillars: Array<Pick<PillarConfig, "id" | "scoring_type">>,
-): ReviewScore | null | undefined {
+): SignedOffGsr {
   if (review?.status !== "complete") return undefined;
   const gsrPillarIds = (review.pillar_snapshot ?? pillars).filter((p) => p.scoring_type === "gsr_goals").map((p) => p.id);
+  if (gsrPillarIds.length === 0) return NO_GSR_PILLAR;
   return scores.find((s) => s.review_id === review.id && s.criterion_id === null && gsrPillarIds.includes(s.pillar_id)) ?? null;
 }
 
