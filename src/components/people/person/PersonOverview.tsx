@@ -59,10 +59,13 @@ export default function PersonOverview({ companyId, data, person }: PersonTabPro
   const onDemand = company!.gsr_mode === "on_demand" && !rococo;
   const gsrs = useAsync(() => (onDemand ? listPersonGsrs(companyId, person.id) : Promise.resolve([])), [companyId, person.id, onDemand]);
   const latestGsr = latestGsrScore([...reviews, ...(gsrs.data ?? [])], cycles);
-  // The GSR tile shows where there is a GSR score to read: one on record, or a company that scores its
-  // GSRs (an active Monthly GSRs pillar) and so will have one.
+  // The GSR tile shows where there is a GSR score to read: one on record, a company that scores its
+  // GSRs (an active Monthly GSRs pillar), or a company on demand, whose GSRs are its rhythm. On demand
+  // it is there from the first paint with a placeholder while the GSRs load, so nothing moves when
+  // they land; on periods everything it reads came with the page.
   const scoresGsrs = pillars.some((p) => p.scoring_type === "gsr_goals" && p.is_active);
-  const showGsr = !rococo && (latestGsr !== null || scoresGsrs);
+  const showGsr = !rococo && (onDemand || latestGsr !== null || scoresGsrs);
+  const gsrsLoading = onDemand && !gsrs.data && !gsrs.error;
   // The viewer runs the record (an admin), or leads this person (a manager over their chain).
   const isLeader = isAdmin || ledBy(me, people).some((p) => p.id === person.id);
   // How a task's GSR goal reads on the Tasks list: the month it belongs to.
@@ -123,13 +126,14 @@ export default function PersonOverview({ companyId, data, person }: PersonTabPro
           {showGsr ? (
             <Stat
               label="Latest GSR"
+              loading={gsrsLoading}
               value={latestGsr ? `${latestGsr.score}%` : "-"}
               hint={
                 latestGsr ? (
                   <Link to={reviewPath(latestGsr.reviewId, "monthly")} className={`text-link hover:underline ${tapTargetClass}`}>{latestGsr.label}</Link>
                 ) : gsrs.error ? (
                   <span className="text-danger">{gsrs.error}</span>
-                ) : onDemand && !gsrs.data ? undefined : onDemand ? (
+                ) : onDemand ? (
                   "None marked done yet"
                 ) : (
                   "No month locked in yet"

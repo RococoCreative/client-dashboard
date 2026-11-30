@@ -190,23 +190,28 @@ export function nameFromDirectory(
 }
 
 // Who signed off a review or marked a GSR done, the one wording for every screen that says so (the
-// review page, a GSR's page and the GSR lists): Rococo when the viewer knows it was a Rococo admin
-// (the viewer is that admin, or reads them flagged among the people they see), else their name from
-// the company directory, else the neutral line. Rococo only when it is known: someone who has since
-// left the company is not in the directory either and must not be credited to Rococo. A Rococo
-// admin with no company is in no company's directory and in no profile a company member reads, so
-// to anyone but Rococo they read neutrally. Null when nobody is stamped (a GSR carried over from a
-// past month may have no reviewer).
+// review page, a GSR's page and the GSR lists). Rococo when the viewer knows it was a Rococo admin
+// (the viewer is that admin, or reads them flagged among the people they see); else their name from
+// the company directory, or from the roster the page read; else Rococo. The last step is the rule,
+// not a guess: a reviewer id always names a living profile (deleting a person clears it, 0049), and
+// the only people outside a company who can sign off or mark done its reviews are Rococo admins,
+// who have no company and so are in no company's directory and in no profile a member reads. Its
+// one known edge: someone Rococo has since moved to another company also reads "Rococo". Null when
+// nobody is stamped (a deleted reviewer, or a GSR carried over from a past month with none): the
+// screen then says nothing about who did it.
 export function signedOffBy(
   reviewerId: string | null | undefined,
   names: ReadonlyMap<string, string>,
   viewer: Pick<Profile, "id" | "is_rococo_admin">,
-  people: ReadonlyArray<Pick<Profile, "id" | "is_rococo_admin">>,
+  people: ReadonlyArray<Pick<Profile, "id" | "is_rococo_admin"> & Partial<Pick<Profile, "full_name">>>,
 ): string | null {
   if (!reviewerId) return null;
   const known = reviewerId === viewer.id ? viewer : people.find((p) => p.id === reviewerId);
   if (known?.is_rococo_admin) return "Rococo";
-  return names.get(reviewerId) ?? "someone no longer listed";
+  const listed = names.get(reviewerId);
+  if (listed !== undefined) return listed;
+  if (known) return people.find((p) => p.id === reviewerId)?.full_name?.trim() || "Unnamed";
+  return "Rococo";
 }
 
 // The directory keyed by person, for nameFromDirectory.

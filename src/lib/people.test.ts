@@ -340,12 +340,16 @@ describe("signedOffBy", () => {
     expect(signedOffBy("p-rococo", new Map([["p-rococo", "Austin Rococo"]]), admin, [rococo])).toBe("Rococo");
   });
 
-  it("reads neutrally for anyone the viewer cannot place, never as Rococo", () => {
-    expect(signedOffBy("p-moved", names, admin, [admin])).toBe("someone no longer listed");
-    expect(signedOffBy("p-moved", names, rococo, [])).toBe("someone no longer listed");
+  it("credits Rococo for a reviewer in neither the directory nor the roster: only Rococo stands outside the company", () => {
+    expect(signedOffBy("p-rococo", names, admin, [admin])).toBe("Rococo");
+    expect(signedOffBy("p-other-rococo", names, rococo, [])).toBe("Rococo");
   });
 
-  it("has nobody to name when nobody is stamped", () => {
+  it("names someone on the roster the directory missed, rather than crediting Rococo", () => {
+    expect(signedOffBy("p-jamie", new Map(), admin, [{ id: "p-jamie", is_rococo_admin: false, full_name: "Jamie Fox" }])).toBe("Jamie Fox");
+  });
+
+  it("has nobody to name when nobody is stamped, as when the reviewer was deleted", () => {
     expect(signedOffBy(null, names, admin, [])).toBeNull();
   });
 });

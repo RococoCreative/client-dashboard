@@ -1,7 +1,7 @@
 // Every score of record on the person's profile, credited to whoever made it, and the screens around
 // them honest about what they know: the Overview's latest GSR (a locked month or a GSR on demand
 // marked done) beside the latest review score, an average that counts only scored reviews, a GSR
-// Rococo marked done credited to Rococo wherever the viewer can tell, Scorecards that says a failed
+// Rococo marked done credited to Rococo for every viewer, Scorecards that says a failed
 // read rather than "0/N", a cycle's not-started count that agrees with its table, no New GSR for
 // someone inactive, the person with nobody above them told that Rococo closes their GSRs, one busy
 // state for every Mark done on a GSR's page, the attention card on the company's date, and an
@@ -24,7 +24,7 @@ vi.mock("../services/gsr.ts", async () => {
 });
 vi.mock("../services/gsrOnDemand.ts", async () => {
   const mock = await import("../test/mocks/gsrOnDemand.ts");
-  return { ...mock, listGsrsForLog: vi.fn(mock.listGsrsForLog) };
+  return { ...mock, listGsrsForLog: vi.fn(mock.listGsrsForLog), listPersonGsrs: vi.fn(mock.listPersonGsrs) };
 });
 vi.mock("../services/sops.ts", () => import("../test/mocks/sops.ts"));
 vi.mock("../services/sopCategories.ts", () => import("../test/mocks/sopCategories.ts"));
@@ -54,7 +54,7 @@ vi.mock("../services/capabilities.ts", () => import("../test/mocks/capabilities.
 import { HubContext, type HubValue } from "../context/HubContext.tsx";
 import AttentionCard from "../components/home/AttentionCard.tsx";
 import { createCycle, deleteCycle, listCycleReviews, listGoals, updatePillar, updateReview, upsertImpactScore } from "../services/gsr.ts";
-import { listGsrsForLog } from "../services/gsrOnDemand.ts";
+import { listGsrsForLog, listPersonGsrs } from "../services/gsrOnDemand.ts";
 import { markGsrDone, seedMockGsr, setMockGsrMode } from "../test/mocks/gsrOnDemand.ts";
 import { setMockRococoFlag, updateProfile } from "../test/mocks/profiles.ts";
 import { setActingPerson } from "../test/actingPerson.ts";
@@ -99,7 +99,7 @@ const tile = async (label: string) => (await screen.findByText(label)).parentEle
 function seed(company: Company, employeeId: string, row: Partial<Gsr> = {}): Gsr {
   return seedMockGsr({ company_id: company.id, employee_id: employeeId, started_on: "2026-09-08", status: "in_progress", ...row });
 }
-const done = (company: Company, employeeId: string, startedOn: string, doneOn: string, score: number, reviewerId: string) =>
+const done = (company: Company, employeeId: string, startedOn: string, doneOn: string, score: number, reviewerId: string | null) =>
   seed(company, employeeId, { started_on: startedOn, status: "complete", done_on: doneOn, completed_at: `${doneOn}T15:00:00.000Z`, gsr_score: score, reviewer_id: reviewerId });
 
 // Flags someone placed with a company as a Rococo admin for one test: Rococo staff on a company's
@@ -123,6 +123,22 @@ describe("scores of record on the person's Overview", () => {
     // No scored review: the review score still says so, and the average counts nothing.
     expect(within(await tile("Latest score")).getByText("Not scored yet")).toBeInTheDocument();
     expect(within(await tile("Average")).getByText("0 scored reviews")).toBeInTheDocument();
+  });
+
+  it("holds the GSR tile's place while the GSRs load, so nothing moves when they land", async () => {
+    done(RBA.company, rowan.id, "2026-09-08", "2026-09-10", 76, alex.id);
+    let release: () => void = () => undefined;
+    vi.mocked(listPersonGsrs).mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return (await vi.importActual<typeof import("../test/mocks/gsrOnDemand.ts")>("../test/mocks/gsrOnDemand.ts")).listPersonGsrs(...args);
+    });
+    renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}`);
+    const gsr = await tile("Latest GSR");
+    expect(gsr).toHaveAttribute("aria-busy", "true");
+    expect(within(gsr).queryByText("76%")).not.toBeInTheDocument();
+    release();
+    expect(await within(gsr).findByText("76%")).toBeInTheDocument();
+    expect(gsr).not.toHaveAttribute("aria-busy");
   });
 
   it("shows a Klasik person's locked month, linked to it", async () => {
@@ -194,12 +210,32 @@ describe("who marked a GSR done", () => {
     expect(await screen.findByText("81% · Marked done by Rococo")).toBeInTheDocument();
   });
 
-  it("reads neutrally, never as Rococo, when the viewer cannot place who marked it", async () => {
-    // A Rococo admin with no company is not in the company's directory and not among the profiles
-    // its admins read, so the page cannot tell them from someone who has since left the company.
-    const gsr = done(RBA.company, rowan.id, "2026-09-08", "2026-09-10", 76, ROCOCO_ID);
-    renderGsr(gsr, makeHub("admin", rbaOnDemand));
-    expect(await screen.findByText("76% · Marked done by someone no longer listed")).toBeInTheDocument();
+  it("says Rococo to an admin and an owner for a reviewer in neither the directory nor the roster", async () => {
+    // A Rococo admin with no company is the only one who marks a GSR done from outside it.
+    const rba = done(RBA.company, rowan.id, "2026-09-08", "2026-09-10", 76, ROCOCO_ID);
+    const page = renderGsr(rba, makeHub("admin", rbaOnDemand));
+    expect(await screen.findByText("76% · Marked done by Rococo")).toBeInTheDocument();
+    page.unmount();
+    const list = renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}/gsr`);
+    expect(await within(await screen.findByRole("list", { name: "GSRs" })).findByText("Marked done by Rococo")).toBeInTheDocument();
+    list.unmount();
+
+    const kingdom = done(KINGDOM.company, dana.id, "2026-09-08", "2026-09-10", 81, ROCOCO_ID);
+    const owner = makeHub("owner", kingdomOnDemand);
+    const ownerPage = renderGsr(kingdom, owner);
+    expect(await screen.findByText("81% · Marked done by Rococo")).toBeInTheDocument();
+    ownerPage.unmount();
+    renderPerson(owner, `/people/${dana.id}/gsr`);
+    expect(await within(await screen.findByRole("list", { name: "GSRs" })).findByText("Marked done by Rococo")).toBeInTheDocument();
+  });
+
+  it("says nobody did it when the reviewer was cleared, as deleting a person clears it", async () => {
+    done(RBA.company, rowan.id, "2026-09-01", "2026-09-03", 76, null);
+    renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}/gsr`);
+    const list = await screen.findByRole("list", { name: "GSRs" });
+    const row = (await within(list).findByRole("link", { name: "Sep 1, 2026" })).closest("li") as HTMLElement;
+    expect(within(row).getByText("76%")).toBeInTheDocument();
+    expect(within(row).queryByText(/Marked done by/)).not.toBeInTheDocument();
   });
 
   it("names a colleague from the directory in the list as on the page", async () => {
@@ -344,6 +380,20 @@ describe("a cycle's not-started count", () => {
     const badges = within(table).getAllByText("Not started");
     expect(badges.length).toBeGreaterThan(0);
     expect(screen.getByText(`${badges.length} not started`)).toBeInTheDocument();
+    // Start all starts only those with no review yet; one already has one set up, and the button
+    // says it starts the rest rather than a number that disagrees with the count above.
+    const startable = within(table).getAllByRole("button", { name: "Start review" }).length;
+    expect(startable).toBe(badges.length - 1);
+    expect(screen.getByRole("button", { name: `Start the ${startable} not set up yet` })).toBeInTheDocument();
+  });
+
+  it("says Start all when everyone not started has nothing set up yet", async () => {
+    const q3 = KINGDOM.cycles.find((c) => c.cadence === "quarterly")!;
+    renderWithHub(<CyclePage />, makeHub("admin", KINGDOM.company), { path: `/reviews/cycles/${q3.id}`, pattern: "/reviews/cycles/:cycleId" });
+    const table = await screen.findByRole("table");
+    const startable = within(table).getAllByRole("button", { name: "Start review" }).length;
+    expect(screen.getByText(`${startable} not started`)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Start all ${startable} reviews` })).toBeInTheDocument();
   });
 });
 

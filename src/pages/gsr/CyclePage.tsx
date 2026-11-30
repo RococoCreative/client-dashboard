@@ -303,6 +303,14 @@ export default function CyclePage() {
   // Who reads "Not started" in the table: no review row, or one not started yet. The hint counts
   // these, so the number above and the badges below agree.
   const notStarted = rows.filter((r) => (r.review?.status ?? "not_started") === "not_started");
+  // Start all starts only the people with no review yet. When someone already has one set up but not
+  // started, the button says it starts the rest, so it never reads as fewer than the hint above.
+  const startAllLabel =
+    missing.length === notStarted.length
+      ? missing.length === 1
+        ? `Start 1 ${gsr ? "GSR" : "review"}`
+        : `Start all ${missing.length} ${gsr ? "GSRs" : "reviews"}`
+      : `Start the ${missing.length} not set up yet`;
   const notComplete = rows.length - complete;
 
   async function openReview(personId: string) {
@@ -446,7 +454,7 @@ export default function CyclePage() {
         actions={
           missing.length > 0 && open ? (
             <Button size="sm" onClick={() => void startAll()} disabled={busy}>
-              <UsersRound size={14} aria-hidden /> Start all {missing.length} reviews
+              <UsersRound size={14} aria-hidden /> {startAllLabel}
             </Button>
           ) : null
         }

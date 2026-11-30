@@ -200,14 +200,14 @@ describe("Start all on a cycle", () => {
       return gsrMock.ensureReview(cycleId, companyId, employeeId);
     });
     renderWithHub(<CyclePage />, rbaAdmin, { path: `/gsr/cycles/${september.id}`, pattern: "/gsr/cycles/:cycleId" });
-    const startAll = await screen.findByRole("button", { name: /Start all \d+ reviews/ });
+    const startAll = await screen.findByRole("button", { name: /^Start all \d+ GSRs$/ });
     const tried = Number(/Start all (\d+)/.exec(startAll.textContent ?? "")![1]);
     expect(tried).toBeGreaterThan(1);
     await user.click(startAll);
     expect(await screen.findByText(new RegExp(`1 GSR of ${tried} did not start; the rest did`))).toBeInTheDocument();
     expect(screen.getByText(/Kai Bennett: That already exists\./)).toBeInTheDocument();
     // The page reloaded: only Kai is left to start.
-    expect(await screen.findByRole("button", { name: "Start all 1 reviews" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Start the 1 not set up yet" })).toBeInTheDocument();
     vi.mocked(ensureReview).mockImplementation(gsrMock.ensureReview);
   });
 
@@ -264,12 +264,13 @@ describe("a manager over a manager", () => {
 describe("who signed off a review", () => {
   const q3 = RBA.cycles[0];
 
-  it("reads neutrally when the reviewer is no longer in the company's directory", async () => {
+  it("credits Rococo when the reviewer is in neither the company's directory nor its roster", async () => {
+    // Only a Rococo admin signs off from outside the company; a deleted reviewer is cleared (0049).
     const review = RBA.reviews.find((r) => r.cycle_id === q3.id && r.status !== "complete" && r.employee_id !== rowan.id)!;
-    await updateReview(review.id, { status: "complete", completed_at: new Date().toISOString(), reviewer_id: "someone-moved-away" });
+    await updateReview(review.id, { status: "complete", completed_at: new Date().toISOString(), reviewer_id: "rococo-user-1" });
     renderWithHub(<ReviewPage />, rbaAdmin, reviewAt(review.id));
-    expect(await screen.findByText(/by someone no longer listed/)).toBeInTheDocument();
-    expect(screen.queryByText(/by Rococo/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/by Rococo/)).toBeInTheDocument();
+    expect(screen.queryByText(/by someone no longer listed/)).not.toBeInTheDocument();
   });
 
   it("says Rococo to the Rococo admin who signed it off", async () => {
