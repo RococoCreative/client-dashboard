@@ -7,7 +7,8 @@
 --      request sent; guard_goal_owner, which fires after it, then put the real one back, so sending
 --      any other id slipped past both. Both checks now read the goal's person before and after,
 --      as the GSR on demand check already did. guard_goal_note_frozen and guard_task read the
---      goal's person from the goals row, never from the request, so they had no such gap.
+--      goal's person from the goals row, never from the request, so they had no such gap
+--      (guard_task's outsider wording is section 10).
 --   2. An outsider learns nothing from a freeze guard. Someone signed in who is not a member of
 --      the month's company (writing a goal) or the goal's company (writing a note) gets row level
 --      security's words before any "closed", "locked in" or "not part of" message, as a done GSR
@@ -29,7 +30,10 @@
 --      guard_signed_off_review.
 --   8. A cycle holding a signed-off review keeps its cadence and dates (guard_review_cycle_period),
 --      so the period and the kind a review was signed off in cannot move under it.
---   9. A line item names only its own company's pillar and criterion (guard_single_line_item).
+--   9. A line item names only its own company's pillar and criterion (guard_single_line_item);
+--      someone signed in outside the review's company gets row level security's refusal instead.
+--  10. guard_task answers an outsider linking a task to another company's goal in a closed,
+--      locked or omitted month with row level security's words, not "That month is closed".
 
 -- ---------------------------------------------------------------------------------------
 -- 1 and 2. Goals in a locked or omitted month, and outsiders
@@ -111,7 +115,10 @@ begin
     raise exception 'This review cycle is closed. Reopen it to change its goals.'
       using errcode = 'check_violation';
   end if;
-  -- 0055: the person before and after the write, so a forged employee_id passes nothing.
+  -- 0055: the person before and after the write, so a forged employee_id passes nothing. The
+  -- months (v_from, v_to) and the people (v_whose, v_was) are crossed on purpose: a rare Rococo
+  -- move of a goal between people and months may be refused when only one pairing is locked,
+  -- which is the safe side.
   if exists (
     select 1
       from public.reviews r
@@ -525,7 +532,10 @@ declare
   v_company uuid;
 begin
   select r.company_id into v_company from public.reviews r where r.id = new.review_id;
-  if v_company is not null then
+  -- Only the SQL editor or a member of the review's company hears about its pillars; anyone else
+  -- is left to row level security's refusal, so another company's review id is never confirmed.
+  if v_company is not null
+     and ((select auth.uid()) is null or private.is_company_member(v_company)) then
     if exists (select 1 from public.gsr_pillars p
                 where p.id = new.pillar_id and p.company_id is distinct from v_company) then
       raise exception 'That pillar belongs to another company.'
@@ -569,3 +579,187 @@ begin
 end;
 $$;
 revoke execute on function public.guard_single_line_item() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------
+-- 10. A task's goal link, and outsiders
+-- ---------------------------------------------------------------------------------------
+-- The 0047 body (the latest; 0053 added guard_task_sop beside it and left this one alone) with
+-- one addition: a new link to a goal in a closed, locked or omitted month answers someone signed
+-- in outside the goal's company with row level security's words, as its done-GSR branch already
+-- did, before "That month is closed".
+create or replace function public.guard_task()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_internal  boolean := coalesce(current_setting('hub.task_internal', true), '') = '1';
+  v_checks    boolean := not v_internal and auth.uid() is not null;
+  v_me        uuid := private.auth_profile_id();
+  v_leads_old boolean;
+  v_leads_new boolean;
+  v_goal      record;
+begin
+  if not v_internal then
+    if tg_op = 'INSERT' then
+      new.created_by := coalesce(v_me, new.created_by);
+    else
+      new.company_id := old.company_id;
+      new.created_by := case
+        when exists (select 1 from public.profiles where id = old.created_by) then old.created_by
+      end;
+    end if;
+
+    -- Who completed it follows completed_at: the person who set it, and nobody once it clears.
+    if new.completed_at is null then
+      new.completed_by := null;
+    elsif tg_op = 'INSERT' or old.completed_at is null then
+      new.completed_by := coalesce(v_me, new.completed_by);
+    elsif v_checks then
+      new.completed_by := case
+        when exists (select 1 from public.profiles where id = old.completed_by) then old.completed_by
+      end;
+    end if;
+  end if;
+
+  if tg_op = 'UPDATE' and old.next_task_id is not null
+     and old.completed_at is not null and new.completed_at is null then
+    raise exception 'The next one is already open.';
+  end if;
+
+  if new.assignee_id is not null
+     and (tg_op = 'INSERT' or new.assignee_id is distinct from old.assignee_id)
+     and (select company_id from public.profiles where id = new.assignee_id)
+         is distinct from new.company_id then
+    raise exception 'That person belongs to another company.';
+  end if;
+
+  if new.campaign_id is not null
+     and (tg_op = 'INSERT' or new.campaign_id is distinct from old.campaign_id)
+     and (select company_id from public.marketing_campaigns where id = new.campaign_id)
+         is distinct from new.company_id then
+    raise exception 'That campaign belongs to another company.';
+  end if;
+
+  if v_checks then
+    if tg_op = 'INSERT' then
+      new.next_task_id := null;
+      new.notified_assignee_id := null;
+    else
+      new.next_task_id := old.next_task_id;
+      new.notified_assignee_id := case
+        when exists (select 1 from public.profiles where id = old.notified_assignee_id)
+          then old.notified_assignee_id
+      end;
+
+      if not private.can_manage_company(old.company_id) then
+        v_leads_old := old.assignee_id is not null
+          and exists (select 1 from private.led_person_ids() l (id) where l.id = old.assignee_id);
+        v_leads_new := new.assignee_id is not null
+          and (new.assignee_id = v_me
+               or exists (select 1 from private.led_person_ids() l (id) where l.id = new.assignee_id));
+        if v_leads_old and v_leads_new then
+          if new.campaign_id is distinct from old.campaign_id then
+            raise exception 'Only an admin can change a task''s campaign.';
+          end if;
+        elsif old.created_by = v_me and old.assignee_id = v_me then
+          if new.campaign_id is distinct from old.campaign_id
+             or (new.assignee_id is distinct from old.assignee_id
+                 and not (new.assignee_id is not null
+                          and exists (select 1 from private.led_person_ids() l (id)
+                                       where l.id = new.assignee_id))) then
+            raise exception 'Only the person who assigned this task can change it.';
+          end if;
+        elsif (new.id, new.title, new.description, new.assignee_id, new.due_date, new.priority,
+               new.recurrence, new.campaign_id, new.created_at)
+              is distinct from
+              (old.id, old.title, old.description, old.assignee_id, old.due_date, old.priority,
+               old.recurrence, old.campaign_id, old.created_at) then
+          raise exception 'Only the person who assigned this task can change it.';
+        end if;
+      end if;
+    end if;
+  end if;
+
+  -- The goal link.
+  if not v_internal then
+    if tg_op = 'UPDATE' and old.goal_id is not null
+       and new.goal_id is not distinct from old.goal_id
+       and (not exists (select 1 from public.goals g where g.id = old.goal_id)
+            or (old.assignee_id is not null
+                and not exists (select 1 from public.profiles p where p.id = old.assignee_id))) then
+      new.goal_id := null;
+    end if;
+
+    if new.goal_id is not null
+       and (tg_op = 'INSERT'
+            or new.goal_id is distinct from old.goal_id
+            or new.assignee_id is distinct from old.assignee_id) then
+      select g.company_id, g.employee_id, g.scope, g.cycle_id, c.kind, g.review_id into v_goal
+        from public.goals g
+        left join public.review_cycles c on c.id = g.cycle_id
+       where g.id = new.goal_id;
+      if not found then
+        raise exception 'That goal is not here any more.'
+          using errcode = 'check_violation';
+      end if;
+      if v_goal.company_id is distinct from new.company_id then
+        raise exception 'That goal belongs to another company.'
+          using errcode = 'check_violation';
+      end if;
+      if v_goal.scope <> 'cycle'
+         or ((v_goal.cycle_id is null or v_goal.kind is distinct from 'gsr') and v_goal.review_id is null) then
+        raise exception 'Only a monthly GSR goal can have tasks.'
+          using errcode = 'check_violation';
+      end if;
+      if v_goal.employee_id is distinct from new.assignee_id then
+        raise exception 'A task on a goal belongs to that goal''s person. Unlink it before assigning it to someone else.'
+          using errcode = 'check_violation';
+      end if;
+      if (tg_op = 'INSERT' or new.goal_id is distinct from old.goal_id)
+         and (exists (select 1 from public.review_cycles c
+                       where c.id = v_goal.cycle_id and c.status = 'closed')
+              or exists (select 1 from public.reviews r
+                          where r.cycle_id = v_goal.cycle_id
+                            and r.employee_id = v_goal.employee_id
+                            and r.status = 'complete')
+              or exists (select 1 from public.cycle_omissions o
+                          where o.cycle_id = v_goal.cycle_id
+                            and o.employee_id = v_goal.employee_id)) then
+        -- 0055: someone signed in outside the goal's company learns nothing about its month.
+        if (select auth.uid()) is not null
+           and not private.is_company_member(v_goal.company_id) then
+          raise exception 'new row violates row-level security policy for table "tasks"'
+            using errcode = 'insufficient_privilege';
+        end if;
+        raise exception 'That month is closed, so its goals take no new tasks.'
+          using errcode = 'check_violation';
+      end if;
+      if (tg_op = 'INSERT' or new.goal_id is distinct from old.goal_id)
+         and exists (select 1 from public.reviews r
+                      where r.id = v_goal.review_id
+                        and r.cycle_id is null
+                        and r.status = 'complete') then
+        if (select auth.uid()) is not null
+           and not private.is_company_member(v_goal.company_id) then
+          raise exception 'new row violates row-level security policy for table "tasks"'
+            using errcode = 'insufficient_privilege';
+        end if;
+        raise exception 'That GSR is done, so its goals take no new tasks.'
+          using errcode = 'check_violation';
+      end if;
+    end if;
+  end if;
+
+  -- The next copy of this series is gone: the series ends here.
+  if tg_op = 'UPDATE' and old.next_task_id is not null
+     and not exists (select 1 from public.tasks where id = old.next_task_id) then
+    new.next_task_id := null;
+    new.recurrence := null;
+  end if;
+
+  return new;
+end;
+$$;
+revoke execute on function public.guard_task() from public, anon, authenticated;

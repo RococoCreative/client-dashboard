@@ -357,3 +357,35 @@ select tests.assert(
   = (select count(*) from public.impact_scores where employee_id = tests.id('k_e')),
   'freezing_review_escape: a signed-off review''s frozen ratings changed'
 );
+
+-- ---------------------------------------------------------------------------------------
+-- Fix round 1: the line item and task guards are quiet to outsiders too
+-- ---------------------------------------------------------------------------------------
+
+-- case: outsider_line_item_on_another_companys_review_gets_rls_wording
+-- An rba admin naming a klasik review learns nothing about it from the pillar check.
+select tests.act_as(tests.id('r_admin'));
+select tests.assert_raises(
+  format($q$insert into public.review_scores (review_id, pillar_id, label, target, actual) values (%L, %L, 'x', 1, 1)$q$,
+         tests.id('rev_q2'), tests.id('rba_pillar')),
+  '%row-level security%'
+);
+reset role; select set_config('request.jwt.claims', '', true);
+
+-- case: outsider_task_on_a_locked_months_goal_gets_rls_wording
+-- g_set sits in k_e's locked month A. An rba admin linking a task to it hears row level
+-- security's words; a klasik admin still hears that the month is closed.
+select tests.act_as(tests.id('r_admin'));
+select tests.assert_raises(
+  format($q$insert into public.tasks (company_id, title, assignee_id, goal_id) values (%L, 'Sample task 55', %L, %L)$q$,
+         tests.company('klasik'), tests.id('k_e'), tests.id('g_set')),
+  '%row-level security%'
+);
+reset role; select set_config('request.jwt.claims', '', true);
+select tests.act_as(tests.id('k_admin'));
+select tests.assert_raises(
+  format($q$insert into public.tasks (company_id, title, assignee_id, goal_id) values (%L, 'Sample task 55', %L, %L)$q$,
+         tests.company('klasik'), tests.id('k_e'), tests.id('g_set')),
+  'That month is closed, so its goals take no new tasks.'
+);
+reset role; select set_config('request.jwt.claims', '', true);
