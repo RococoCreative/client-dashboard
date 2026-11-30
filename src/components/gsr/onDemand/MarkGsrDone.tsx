@@ -1,8 +1,9 @@
 // Mark done for one GSR on demand, in one place, so the GSR's own page and the last GSR read back on
 // the next one close a GSR the same way: the button, the goals read again before the confirm opens,
 // the confirm with the score those goals add up to (scoreMonth against the company's number of
-// mandatory goals) or none where the company does not score its GSRs, and a refusal said inside the
-// dialog. Who may see the button is the caller's to decide (never the person themself); the
+// mandatory goals) or none where the company does not score its GSRs, the goals read again on
+// confirm so only the score on screen is ever written (a score that moved meanwhile is shown and
+// asked again), and a refusal said inside the dialog. Who may see the button is the caller's to decide (never the person themself); the
 // database refuses anyone else as well.
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
@@ -17,8 +18,9 @@ import { markGsrDone } from "../../../services/gsrOnDemand.ts";
 import type { Goal, Gsr } from "../../../types/database.ts";
 
 // What the dialog shows and writes: the score of the goals as they were read again when it opened,
-// or no score where the company does not score its GSRs.
-type Closing = { score: number; total: number; cap: number } | { score: null };
+// and again on confirm, or no score where the company does not score its GSRs. `moved` says the
+// goals changed while the dialog was open.
+type Closing = { score: number; total: number; cap: number; moved?: boolean } | { score: null };
 
 export default function MarkGsrDone({
   gsr,
@@ -55,14 +57,20 @@ export default function MarkGsrDone({
     onBusy?.(next);
   };
 
+  // The GSR's score from its goals as read again now, by the shared month rules; the caller takes
+  // the fresh goals too.
+  async function freshClosing(): Promise<Closing> {
+    const fresh = await listGoals(gsr.company_id, gsr.employee_id);
+    onGoals(fresh);
+    const own = gsrGoals(fresh, gsr.id);
+    return required ? { ...monthTotal(own, required), score: scoreMonth(own, required) } : { score: null };
+  }
+
   async function start() {
     working(true);
     setDialogError("");
     try {
-      const fresh = await listGoals(gsr.company_id, gsr.employee_id);
-      onGoals(fresh);
-      const own = gsrGoals(fresh, gsr.id);
-      setClosing(required ? { ...monthTotal(own, required), score: scoreMonth(own, required) } : { score: null });
+      setClosing(await freshClosing());
     } catch (err) {
       onError(errorMessage(err));
     } finally {
@@ -75,7 +83,12 @@ export default function MarkGsrDone({
     working(true);
     setDialogError("");
     try {
-      const next = await markGsrDone(gsr.id, closing.score, profile.id);
+      const now = await freshClosing();
+      if (now.score !== null && (closing.score === null || now.score !== closing.score || now.total !== closing.total || now.cap !== closing.cap)) {
+        setClosing({ ...now, moved: true });
+        return;
+      }
+      const next = await markGsrDone(gsr.id, now.score, profile.id);
       onDone(next);
       setClosing(null);
       onError("");
@@ -96,7 +109,7 @@ export default function MarkGsrDone({
           title={closing.score !== null ? `Mark this GSR done at ${closing.score}%?` : "Mark this GSR done?"}
           body={
             closing.score !== null
-              ? `Its goals add up to ${closing.total}% of ${closing.cap}%, as they stand now. Marking it done locks that score in, with its goals and notes. Reopen it to change them.`
+              ? `${closing.moved ? "Its goals changed since this opened. " : ""}Its goals add up to ${closing.total}% of ${closing.cap}%, as they stand now. Marking it done locks that score in, with its goals and notes. Reopen it to change them.`
               : "Marking it done puts its goals and notes on record as they stand now. Reopen it to change them."
           }
           confirmLabel="Mark done"

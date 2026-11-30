@@ -212,6 +212,7 @@ describe("a month's GSRs, for a company that scores them", () => {
     ] as Array<{ cycle_id: string; status: "complete" | "in_progress"; gsr_score: number | null }>;
     const figure = scoreGsrMonths(quarter, cycles, goals, reviews, 2);
     expect(figure.months.map((m) => [m.cycle.id, m.locked, m.live])).toEqual([["oct", 80, 50], ["nov", null, 75], ["dec", null, 0]]);
+    expect(figure.months.map((m) => m.signedOff)).toEqual([true, false, false]);
     // Only October is applied: its locked 80, not its live 50, and not November's 75 so far.
     expect([figure.target, figure.actual]).toEqual([100, 80]);
     // A signed-off review keeps only the line item, and reads its month count back from it.
@@ -247,6 +248,19 @@ describe("a month's GSRs, for a company that scores them", () => {
     // pillar out of the review rather than scoring it zero.
     const none = scoreGsrMonths(quarter, cycles, goals, reviews, 2, ["oct", "nov", "dec"]);
     expect([none.target, none.actual]).toEqual([0, 0]);
+  });
+
+  it("tells a month signed off with no score from one still open", () => {
+    const quarter = { period_start: "2026-10-01", period_end: "2026-12-31" };
+    const cycles = [
+      { id: "oct", cadence: "monthly", period_start: "2026-10-01", period_end: "2026-10-31" },
+      { id: "nov", cadence: "monthly", period_start: "2026-11-01", period_end: "2026-11-30" },
+    ];
+    // October was signed off before the company scored its GSRs, so it carries no score.
+    const reviews = [{ cycle_id: "oct", status: "complete", gsr_score: null }] as Array<{ cycle_id: string; status: "complete"; gsr_score: number | null }>;
+    const figure = scoreGsrMonths(quarter, cycles, [], reviews, 2);
+    expect(figure.months.map((m) => [m.cycle.id, m.signedOff, m.locked])).toEqual([["oct", true, null], ["nov", false, null]]);
+    expect([figure.target, figure.actual]).toEqual([0, 0]);
   });
 
   it("says when a month is locked in", () => {

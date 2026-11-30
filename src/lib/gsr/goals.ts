@@ -184,7 +184,9 @@ export interface GsrMonthsFigure<C> {
   // Every month in the period. `locked` is the score its GSR was locked in at, or null while the
   // month is still open to change; `live` is where it stands now, for reading, never for scoring.
   // `omitted` is a month an admin left the person out of (0034): shown, never counted.
-  months: Array<{ cycle: C; locked: number | null; live: number; omitted: boolean }>;
+  // `signedOff` is a month whose GSR is marked complete, scored or not: one signed off before the
+  // company scored its GSRs carries no score, and reads as signed off, never as still open.
+  months: Array<{ cycle: C; locked: number | null; live: number; omitted: boolean; signedOff: boolean }>;
   target: number;
   actual: number;
 }
@@ -210,7 +212,7 @@ export function scoreGsrMonths<C extends { id: string; cadence: string; period_s
     const omitted = omittedCycleIds.includes(cycle.id);
     const locked = !omitted && review?.status === "complete" && review.gsr_score !== null ? review.gsr_score : null;
     const live = scoreMonth(goals.filter((g) => g.scope === "cycle" && g.cycle_id === cycle.id), required);
-    return { cycle, locked, live, omitted };
+    return { cycle, locked, live, omitted, signedOff: review?.status === "complete" };
   });
   const counted = months.filter((m) => m.locked !== null);
   return { months, target: counted.length * LOCKED_MONTH_TARGET, actual: counted.reduce((sum, m) => sum + (m.locked ?? 0), 0) };

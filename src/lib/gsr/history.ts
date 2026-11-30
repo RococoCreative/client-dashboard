@@ -59,6 +59,20 @@ export function reviewHistory(
     );
 }
 
+// The GSR line item a person's scored review was signed off with: undefined while the review is
+// open or missing, so a screen reads the live figure; once it is complete, the frozen row on its
+// GSR pillar (the one it was signed off with), or null when the pillar sat out with no line item.
+// A signed-off review is the record, so no screen shows a live tally beside it.
+export function signedOffGsrLine(
+  review: Pick<Review, "id" | "status" | "pillar_snapshot"> | null | undefined,
+  scores: ReviewScore[],
+  pillars: Array<Pick<PillarConfig, "id" | "scoring_type">>,
+): ReviewScore | null | undefined {
+  if (review?.status !== "complete") return undefined;
+  const gsrPillarIds = (review.pillar_snapshot ?? pillars).filter((p) => p.scoring_type === "gsr_goals").map((p) => p.id);
+  return scores.find((s) => s.review_id === review.id && s.criterion_id === null && gsrPillarIds.includes(s.pillar_id)) ?? null;
+}
+
 // The newest review that actually carries a score.
 //
 // "Latest review" and "latest score" are not the same row. A monthly cycle is a Goal Setting

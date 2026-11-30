@@ -2,7 +2,7 @@
 // previous, the figure a scored review reads, and carrying a goal forward.
 import { describe, expect, it } from "vitest";
 import { RBA } from "../../test/fixtures.ts";
-import { carryForwardToGsr, currentGsr, dueFor, figuresByPerson, gsrsCountedIn, previousGsr, scoreGsrsInPeriod, windowFigures, windowRange } from "./onDemand.ts";
+import { carryForwardToGsr, currentGsr, dueFor, figuresByPerson, gsrsCountedIn, openGsrCanCount, previousGsr, scoreGsrsInPeriod, windowFigures, windowRange } from "./onDemand.ts";
 import type { GsrFigureRow } from "./onDemand.ts";
 
 describe("GSRs on demand", () => {
@@ -40,9 +40,29 @@ describe("GSRs on demand", () => {
       { employee_id: "a", status: "complete", started_on: "2026-09-20", done_on: "2026-10-01", gsr_score: 100 },
       { employee_id: "a", status: "in_progress", started_on: "2026-10-01", done_on: null, gsr_score: null },
     ];
-    const figure = scoreGsrsInPeriod({ period_start: "2026-07-01", period_end: "2026-09-30" }, rows);
+    const figure = scoreGsrsInPeriod({ period_start: "2026-07-01", period_end: "2026-09-30" }, rows, "2026-09-15");
     expect([figure.target, figure.actual]).toEqual([200, 160]);
     expect(figure.gsrs.map((g) => g.counted)).toEqual([true, true, false]); // the two done inside, then the open one
+  });
+  it("lists an open GSR only while it can still count: today inside the period", () => {
+    const q3 = { period_start: "2026-07-01", period_end: "2026-09-30" };
+    expect(openGsrCanCount(q3, "2026-07-01")).toBe(true);
+    expect(openGsrCanCount(q3, "2026-09-30")).toBe(true);
+    expect(openGsrCanCount(q3, "2026-10-01")).toBe(false);
+    expect(openGsrCanCount(q3, "2026-06-30")).toBe(false);
+    const rows: GsrFigureRow[] = [
+      { employee_id: "a", status: "complete", started_on: "2026-08-01", done_on: "2026-08-04", gsr_score: 80 },
+      { employee_id: "a", status: "in_progress", started_on: "2026-11-02", done_on: null, gsr_score: null },
+    ];
+    // November, under Q3: the open GSR would be done in Q4, so Q3 never lists it.
+    const after = scoreGsrsInPeriod(q3, rows, "2026-11-30");
+    expect(after.gsrs.map((g) => g.gsr.status)).toEqual(["complete"]);
+    expect([after.target, after.actual]).toEqual([100, 80]);
+    // Inside the period it is listed, never counted.
+    const inside = scoreGsrsInPeriod(q3, rows, "2026-09-15");
+    expect(inside.gsrs.map((g) => [g.gsr.status, g.counted])).toEqual([["complete", true], ["in_progress", false]]);
+    // A signed-off review lists none live.
+    expect(scoreGsrsInPeriod(q3, rows, null).gsrs).toHaveLength(1);
   });
   it("reads back how many GSRs a signed-off line item counted", () => {
     const rows = [
@@ -50,7 +70,7 @@ describe("GSRs on demand", () => {
       { employee_id: "a", status: "complete" as const, started_on: "2026-09-01", done_on: "2026-09-30", gsr_score: 90 },
       { employee_id: "a", status: "complete" as const, started_on: "2026-08-01", done_on: "2026-08-04", gsr_score: null },
     ];
-    const figure = scoreGsrsInPeriod({ period_start: "2026-07-01", period_end: "2026-09-30" }, rows);
+    const figure = scoreGsrsInPeriod({ period_start: "2026-07-01", period_end: "2026-09-30" }, rows, "2026-09-15");
     // Done with no score is listed, never counted.
     expect(gsrsCountedIn(figure.target)).toBe(2);
     expect(gsrsCountedIn(0)).toBe(0);

@@ -78,7 +78,7 @@ import { listPersonGsrs } from "../../services/gsrOnDemand.ts";
 import { monthOf } from "../../lib/scorecard.ts";
 import { computeReviewScore, countCriteria, hasScoredItem, lineItemPercent, pillarsForReview, roundScore, scoreInputsForReview, signedOffBarDetail, weightTotal, type ScoreInput } from "../../lib/gsr/scoring.ts";
 import { SECTION_MY, cyclePath, cycleSettled, cycleYear, monthsWithin, omittedCycleIdsFor, previousCycle, reviewPath, sectionOf } from "../../lib/gsr/cycles.ts";
-import { goalOutcome, hitCount, lockedMonthsIn, monthLocked, monthTotal, scoreGsrMonths, scoreMonth, type GsrMonthsFigure } from "../../lib/gsr/goals.ts";
+import { goalOutcome, hitCount, lockedMonthsIn, monthFrozen, monthLocked, monthTotal, scoreGsrMonths, scoreMonth, type GsrMonthsFigure } from "../../lib/gsr/goals.ts";
 import { gsrsCountedIn, scoreGsrsInPeriod } from "../../lib/gsr/onDemand.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { displayName, formatDate, formatDateTime, formatNumber, formatPeriod, moneyFieldError, parseMoney, pluralize } from "../../lib/format.ts";
@@ -112,6 +112,11 @@ const miniThClass = `pb-2 ${eyebrowLabelClass}`;
 // so the deliverable's name is never squeezed to a few letters on a phone.
 const stackedCell = "max-sm:p-0 max-sm:before:mb-1 max-sm:before:block max-sm:before:content-[attr(data-label)] max-sm:before:text-[12px] max-sm:before:leading-normal max-sm:before:text-ink-3";
 
+// Whether two GSR figures make the same line item: what sign-off writes is the target and the actual.
+function sameLine(a: { target: number; actual: number } | undefined, b: { target: number; actual: number } | undefined): boolean {
+  return (a?.target ?? 0) === (b?.target ?? 0) && (a?.actual ?? 0) === (b?.actual ?? 0);
+}
+
 // A Monthly GSRs pillar on a scored review: each Goal Setting Review inside the period, counted at
 // the score an admin locked it in at, and not before; after sign-off, the figure the review was
 // signed off with. The month figures come from lib/gsr/goals.ts and the pillar's score from
@@ -137,12 +142,18 @@ function GsrPillarBody({
   return (
     <div>
       <ul className="divide-y divide-line">
-        {figure.months.map(({ cycle, locked, live, omitted }) => (
+        {figure.months.map(({ cycle, locked, live, omitted, signedOff: monthSignedOff }) => (
           <li key={cycle.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
             <div className="min-w-0">
               <p className="text-sm text-ink">{cycle.name}</p>
               <p className="tnum text-[12px] text-ink-3">
-                {omitted ? "Omitted from this month; it does not count" : locked !== null ? "Locked in" : `Not locked in yet, ${live}% so far; it counts once its GSR is marked complete`}
+                {omitted
+                  ? "Omitted from this month; it does not count"
+                  : locked !== null
+                    ? "Locked in"
+                    : monthSignedOff
+                      ? "Signed off with no GSR score recorded"
+                      : `Not locked in yet, ${live}% so far; it counts once its GSR is marked complete`}
               </p>
             </div>
             <span className={`tnum text-sm ${locked !== null ? "text-ink" : "text-ink-3"}`}>{locked !== null ? `${locked}%` : "-"}</span>
@@ -235,10 +246,13 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
   const [lockError, setLockError] = useState("");
   // Signing off a scored review whose Monthly GSRs pillar has no locked month asks first.
   const [confirmLeftOut, setConfirmLeftOut] = useState(false);
+  // Signing off a scored review on periods whose Monthly GSRs figure moved since the page showed it
+  // (a month locked in, relocked or reopened elsewhere) asks again with the figure now on record.
+  const [gsrMoved, setGsrMoved] = useState(false);
   // The score the lock dialog shows and writes, worked out from the month's goals as they were
-  // read again when the dialog opened, so a slider the person moved in their own session since this
-  // page loaded counts.
-  const [lockScore, setLockScore] = useState<{ total: number; cap: number; score: number } | null>(null);
+  // read again when the dialog opened, and again on confirm, so a slider the person moved in their
+  // own session counts. `moved` says the goals changed while the dialog was open.
+  const [lockScore, setLockScore] = useState<{ total: number; cap: number; score: number; moved?: boolean } | null>(null);
 
   // A criterion can have two saves in flight at once: blurring a note commits it as the rating
   // beside it is clicked. Both would read the same render-time scores array, both would see
@@ -369,7 +383,9 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
   const gsrFigures = new Map(monthly || onDemand ? [] : gsrPillars.map((p) => [p.id, scoreGsrMonths(cycle, cycles, goals, personReviews, p.required_goals, omittedIds)] as const));
   // In a company on demand there are no months: the GSRs done inside this period, each at the score
   // it was marked done with (lib/gsr/onDemand.ts). One figure, whatever the pillar.
-  const gsrPeriod = onDemand && !monthly ? scoreGsrsInPeriod(cycle, personGsrs) : null;
+  // An open GSR is listed only while it can still count (today inside the period); a signed-off
+  // review is the record and lists none live.
+  const gsrPeriod = onDemand && !monthly ? scoreGsrsInPeriod(cycle, personGsrs, frozen ? null : today) : null;
   const gsrLine = (pillarId: string): { target: number; actual: number } | undefined => gsrPeriod ?? gsrFigures.get(pillarId);
   // With no month locked in, sign-off leaves Monthly GSRs out of this review (scoring.ts), and
   // the admin is told before it happens.
@@ -384,7 +400,9 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
           : gsrPillars[0]
             ? monthLocked(gsr)
               ? `GSR ${gsr?.gsr_score}%`
-              : `GSR ${scoreMonth(own, gsrPillars[0].required_goals)}% so far, not locked in`
+              : monthFrozen(gsr)
+                ? "Signed off, no GSR score recorded"
+                : `GSR ${scoreMonth(own, gsrPillars[0].required_goals)}% so far, not locked in`
             : null;
         return { month, gsr, score, tally: hitCount(own, cycleSettled(month, today)), open: own.filter((g) => goalOutcome(g, cycleSettled(month, today)) === "open").length };
       });
@@ -606,20 +624,39 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
     for (const stale of extra) await drop(stale);
   }
 
+  // The month's score from the person's goals as read again now, by the shared month rules.
+  async function freshLockScore(required: number): Promise<{ total: number; cap: number; score: number }> {
+    const fresh = await listGoals(review.company_id, review.employee_id);
+    state.setData((prev) => (prev ? { ...prev, goals: fresh } : prev));
+    const month = fresh.filter((g) => g.scope === "cycle" && g.cycle_id === cycle.id);
+    return { ...monthTotal(month, required), score: scoreMonth(month, required) };
+  }
+
+  // The figures a scored review's Monthly GSRs pillars sign off with on periods, from the person's
+  // months as they stand now rather than as this page loaded them: a month locked in, relocked or
+  // reopened elsewhere since counts as it is. The page takes the fresh months, so what it shows,
+  // and any dialog it opens, is what sign-off writes.
+  async function freshMonthFigures(): Promise<Map<string, GsrMonthsFigure<ReviewCycle>>> {
+    const [freshReviews, freshGoals, freshOmissions] = await Promise.all([
+      listEmployeeReviews(review.company_id, review.employee_id),
+      listGoals(review.company_id, review.employee_id),
+      listCycleOmissions(review.company_id),
+    ]);
+    state.setData((prev) => (prev ? { ...prev, personReviews: freshReviews, goals: freshGoals, omissions: freshOmissions } : prev));
+    const freshOmitted = omittedCycleIdsFor(freshOmissions, [review, ...freshReviews], review.employee_id);
+    return new Map(gsrPillars.map((p) => [p.id, scoreGsrMonths(cycle, cycles, freshGoals, freshReviews, p.required_goals, freshOmitted)] as const));
+  }
+
   // Locking a month in asks first, with the score it will lock in at. The month's goals are read
-  // again before that score is worked out, so the dialog shows, and Mark complete writes, the
-  // score of the goals on record now.
+  // again before that score is worked out, so the dialog shows the score of the goals on record
+  // now; Mark complete reads them again before it writes.
   async function startLock() {
     if (!gsrPillars[0]) return;
     // The page's own failure line stays: it is about an earlier save, not about the lock.
     setBusy(true);
     setLockError("");
     try {
-      const fresh = await listGoals(review.company_id, review.employee_id);
-      state.setData((prev) => (prev ? { ...prev, goals: fresh } : prev));
-      const month = fresh.filter((g) => g.scope === "cycle" && g.cycle_id === cycle.id);
-      const required = gsrPillars[0].required_goals;
-      setLockScore({ ...monthTotal(month, required), score: scoreMonth(month, required) });
+      setLockScore(await freshLockScore(gsrPillars[0].required_goals));
       setLocking(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -634,7 +671,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
   // A monthly GSR writes neither figure: it locks the month's score in and nothing else.
   async function markComplete() {
     setBusy(true);
-    const inDialog = locking || confirmLeftOut;
+    const inDialog = locking || confirmLeftOut || gsrMoved;
     if (inDialog) setLockError("");
     else setError("");
     try {
@@ -643,10 +680,25 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
         // them: a GSR marked done or reopened since counts as it is. With none done in the period,
         // the admin is asked first, as when the page already showed none.
         const fresh = onDemand ? await listPersonGsrs(review.company_id, review.employee_id) : null;
-        const period = fresh ? scoreGsrsInPeriod(cycle, fresh) : null;
+        const period = fresh ? scoreGsrsInPeriod(cycle, fresh, today) : null;
         if (fresh && period) {
           state.setData((prev) => (prev ? { ...prev, personGsrs: fresh } : prev));
           if (gsrPillars.length > 0 && period.target === 0 && !confirmLeftOut) {
+            setConfirmLeftOut(true);
+            return;
+          }
+        }
+        // On periods, the months as they stand now. If the figure the admin was shown moved, or
+        // whether the pillar sits out did, nothing is written: they are asked again with the
+        // figure now on record, and that is what a second confirm writes.
+        const months = !onDemand && gsrPillars.length > 0 ? await freshMonthFigures() : null;
+        if (months) {
+          if (gsrPillars.some((p) => !sameLine(gsrLine(p.id), months.get(p.id)))) {
+            setConfirmLeftOut(false);
+            setGsrMoved(true);
+            return;
+          }
+          if (gsrPillars.every((p) => (months.get(p.id)?.target ?? 0) === 0) && !confirmLeftOut && !gsrMoved) {
             setConfirmLeftOut(true);
             return;
           }
@@ -663,7 +715,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
         // The months' figure, the same way: one line item, so a slider moved after sign-off moves
         // nothing on the review.
         for (const pillar of gsrPillars) {
-          const figure = period ?? gsrLine(pillar.id);
+          const figure = period ?? months?.get(pillar.id) ?? gsrLine(pillar.id);
           await writeSignedOffLine(
             current,
             pillar.id,
@@ -671,13 +723,23 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
           );
         }
       }
-      // A month's GSR is locked in with the score the dialog showed, worked out from the month's
-      // goals as they were read when it opened.
-      const gsrScore = monthly && gsrPillars[0] ? (lockScore ?? monthScore)?.score : undefined;
+      // A month's GSR is locked in with the score the dialog showed, and only that: its goals are
+      // read again on confirm, and if the score moved the dialog shows the new one and asks again.
+      let gsrScore: number | undefined;
+      if (monthly && gsrPillars[0]) {
+        const now = await freshLockScore(gsrPillars[0].required_goals);
+        if (!lockScore || now.score !== lockScore.score || now.total !== lockScore.total || now.cap !== lockScore.cap) {
+          setLockScore({ ...now, moved: true });
+          setLocking(true);
+          return;
+        }
+        gsrScore = now.score;
+      }
       await updateReview(review.id, { status: "complete", completed_at: new Date().toISOString(), reviewer_id: profile.id, ...(gsrScore !== undefined ? { gsr_score: gsrScore } : {}) });
       setLocking(false);
       setLockScore(null);
       setConfirmLeftOut(false);
+      setGsrMoved(false);
       state.reload();
     } catch (err) {
       if (inDialog) setLockError(errorMessage(err));
@@ -697,6 +759,9 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
       ? { to: SECTION_MY[sectionOf(cycle.cadence)], label: sectionOf(cycle.cadence) === "gsr" ? "My GSR" : "My reviews" }
       : { to: `/people/${review.employee_id}`, label: personName };
   const cycleOpen = cycle.status === "open";
+  // What the sign-off dialog shows when the Monthly GSRs figure moved: the figure now on record.
+  const movedPillar = gsrPillars[0] ?? null;
+  const movedFigure = movedPillar ? gsrLine(movedPillar.id) : undefined;
 
   return (
     <>
@@ -890,7 +955,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
       {monthly ? null : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-1">
-          <Section eyebrow="Overall" title={frozen || result.complete ? "Score" : "Score so far"}>
+          <Section eyebrow="Overall" title={frozen ? "Score" : "Score so far"}>
             <div className="flex items-center gap-5">
               <ScoreRing score={hasScoredItem(inputs) ? result.overall : null} size={104} />
               <div className="min-w-0 flex-1 space-y-3">
@@ -919,7 +984,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
             // The GSRs read back where the pillar does not list them: a company that does not score
             // its GSRs, or a review signed off with what it had.
             gsrPeriod && !(gsrPillars.length > 0 && !frozen) ? (
-              <Section eyebrow="Goal Setting Reviews" title="The GSRs in this period" description="Each GSR done inside this period, and any still open.">
+              <Section eyebrow="Goal Setting Reviews" title="The GSRs in this period" description={frozen ? "Each GSR done inside this period." : "Each GSR done inside this period, and any still open that can still count."}>
                 {gsrPeriod.gsrs.length === 0 ? <p className="text-sm text-ink-2">No GSR was done inside this period.</p> : <GsrsInPeriodList figure={gsrPeriod} />}
               </Section>
             ) : null
@@ -1156,7 +1221,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
       {locking && lockScore ? (
         <ConfirmDialog
           title={`Lock in ${employee ? displayName(employee).split(" ")[0] : "this"}'s ${cycle.name} GSR at ${lockScore.score}%?`}
-          body={`The month's goals add up to ${lockScore.total}% of ${lockScore.cap}%, as they stand now. Marking it complete locks that score in, with the month's goals and notes, and it counts in the next scored review. Reopen the review to change it.`}
+          body={`${lockScore.moved ? "The month's goals changed since this opened. " : ""}The month's goals add up to ${lockScore.total}% of ${lockScore.cap}%, as they stand now. Marking it complete locks that score in, with the month's goals and notes, and it counts in the next scored review. Reopen the review to change it.`}
           confirmLabel="Mark complete and lock in"
           tone="primary"
           busy={busy}
@@ -1179,6 +1244,22 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
           error={lockError}
           onConfirm={() => void markComplete()}
           onCancel={() => setConfirmLeftOut(false)}
+        />
+      ) : null}
+      {gsrMoved && movedPillar ? (
+        <ConfirmDialog
+          title={movedFigure?.target ? `Sign off with ${movedPillar.name} at ${lineItemPercent(movedFigure)}%?` : `Sign off without ${movedPillar.name}?`}
+          body={
+            movedFigure?.target
+              ? `${movedPillar.name} changed since this page loaded. It now reads ${lineItemPercent(movedFigure)}% across ${pluralize(lockedMonthsIn(movedFigure.target), "locked-in month")} in ${cycle.name}, and marking it complete writes that into this review.`
+              : `${movedPillar.name} changed since this page loaded. No month in ${cycle.name} is locked in now, so it is left out of this review and the other pillars carry its weight.`
+          }
+          confirmLabel="Mark complete"
+          tone="primary"
+          busy={busy}
+          error={lockError}
+          onConfirm={() => void markComplete()}
+          onCancel={() => setGsrMoved(false)}
         />
       ) : null}
       {removing ? (

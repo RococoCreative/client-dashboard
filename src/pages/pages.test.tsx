@@ -1512,12 +1512,15 @@ describe("monthly GSRs, scored", () => {
     expect(screen.queryByText("Monthly GSRs (50%)")).not.toBeInTheDocument();
   });
 
-  it("shows where this quarter's locked-in GSRs stand on the impact score card, under the ratings", async () => {
+  // The quarter was signed off above with September locked in at 88, so the card reads the figure
+  // it was signed off with, not a live tally of the months.
+  it("shows this quarter's GSRs on the impact score card, under the ratings, as signed off", async () => {
     renderWithHub(<DashboardPage />, rbaEmployee);
     const impact = (await screen.findByText("Impact score")).closest("section") as HTMLElement;
     expect(within(impact).getByText(`Monthly GSRs, ${RBA.cycles[0].name}`)).toBeInTheDocument();
     expect(within(impact).getByText("88%")).toBeInTheDocument();
-    expect(within(impact).getByText(/1 month locked in so far/)).toBeInTheDocument();
+    expect(within(impact).getByText(`Across 1 locked-in month, as signed off with ${RBA.cycles[0].name}.`)).toBeInTheDocument();
+    expect(within(impact).queryByText(/locked in so far/)).not.toBeInTheDocument();
   });
 
   // Reopening the quarter and the month it counted, then signing the quarter off again, must not

@@ -1,7 +1,7 @@
 // Pins how a person's review history is ordered and which review carries the score of
 // record: open reviews and locked months never do.
 import { describe, expect, it } from "vitest";
-import { latestScoredReview, previousCompletedReview, reviewHistory } from "./history.ts";
+import { latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "./history.ts";
 import type { GsrPillar, Review, ReviewCycle, ReviewScore } from "../../types/database.ts";
 
 const cycle = (id: string, start: string, end: string, cadence = "monthly"): ReviewCycle =>
@@ -100,5 +100,31 @@ describe("review history", () => {
   it("has no scored review to find when nothing has been scored", () => {
     expect(latestScoredReview(reviewHistory(reviews, cycles, pillars, []))).toBeNull();
     expect(latestScoredReview([])).toBeNull();
+  });
+});
+
+describe("the GSR line a signed-off review keeps", () => {
+  const gsrPillar = { id: "p-gsr", name: "Monthly GSRs", weight: 20, scoring_type: "gsr_goals", is_active: true } as GsrPillar;
+  const all = [...pillars, gsrPillar];
+  const line = (reviewId: string, pillarId = "p-gsr"): ReviewScore =>
+    ({ id: `${reviewId}-${pillarId}-line`, review_id: reviewId, pillar_id: pillarId, criterion_id: null, target: 200, actual: 150 }) as ReviewScore;
+
+  it("reads nothing while the review is open or missing, so the screen reads live", () => {
+    expect(signedOffGsrLine(review("r-q3", "Q3 2026"), [line("r-q3")], all)).toBeUndefined();
+    expect(signedOffGsrLine(null, [], all)).toBeUndefined();
+  });
+
+  it("reads the frozen line item once the review is complete, and null when the pillar sat out", () => {
+    const done = review("r-q3", "Q3 2026", "complete", "2026-09-30T17:00:00Z");
+    expect(signedOffGsrLine(done, [score("r-q3"), line("r-other"), line("r-q3")], all)?.actual).toBe(150);
+    expect(signedOffGsrLine(done, [score("r-q3")], all)).toBeNull();
+  });
+
+  it("reads the GSR pillar the review was signed off with", () => {
+    const done = {
+      ...review("r-q3", "Q3 2026", "complete", "2026-09-30T17:00:00Z"),
+      pillar_snapshot: [{ id: "p-old", name: "Monthly GSRs", weight: 20, scoring_type: "gsr_goals", rating_scale_max: 5, required_goals: 2 }],
+    } as Review;
+    expect(signedOffGsrLine(done, [line("r-q3", "p-old")], all)?.pillar_id).toBe("p-old");
   });
 });

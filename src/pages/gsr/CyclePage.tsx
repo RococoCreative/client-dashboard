@@ -61,7 +61,7 @@ import {
   reviewPath,
   sectionOf,
 } from "../../lib/gsr/cycles.ts";
-import { monthLocked } from "../../lib/gsr/goals.ts";
+import { monthFrozen, monthLocked } from "../../lib/gsr/goals.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { displayName, formatDate, formatPeriod, parseDate, pluralize } from "../../lib/format.ts";
 import { hasAccount, hasFullScope } from "../../lib/people.ts";
@@ -518,7 +518,9 @@ export default function CyclePage() {
                         {review && monthLocked(review) ? (
                           <span className="font-medium text-ink">{review.gsr_score}%</span>
                         ) : (
-                          <span className="text-[12px] text-ink-3">{review ? "Not locked in" : "-"}</span>
+                          // A month signed off before the company scored its GSRs carries no score:
+                          // it is on record, not waiting to be locked in.
+                          <span className="text-[12px] text-ink-3">{!review ? "-" : monthFrozen(review) ? "Signed off, no GSR score" : "Not locked in"}</span>
                         )}
                       </td>
                     ) : null}

@@ -5,8 +5,9 @@
 //
 // In a company whose GSRs are on demand (companies.gsr_mode, 0047) there are no months: the GSR card
 // is GsrCardOnDemand, the team block TeamBlockOnDemand, and the line under the impact score reads the
-// GSRs done inside the open scored review (GsrPeriodLine). A company on periods reads exactly what it
-// always has.
+// GSRs done inside the scored review in play (GsrPeriodLine), or once that review is signed off, the
+// figure it was signed off with. A company on periods reads its locked-in months there the same way
+// (GsrQuarterLine).
 import { Link } from "react-router-dom";
 import Badge from "../ui/Badge.tsx";
 import Button from "../ui/Button.tsx";
@@ -35,7 +36,7 @@ import { listRecentSops } from "../../services/sops.ts";
 import { roundScore, scoreProfile } from "../../lib/gsr/scoring.ts";
 import { gsrCycleInPlay, omittedCycleIdsFor, reviewPath, scoredCycleInPlay } from "../../lib/gsr/cycles.ts";
 import { goalOutcome, goalPeriodLabel, goalSettled, rankGoals, scoreGsrMonths, stepsTaken } from "../../lib/gsr/goals.ts";
-import { latestScoredReview, previousCompletedReview, reviewHistory } from "../../lib/gsr/history.ts";
+import { latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "../../lib/gsr/history.ts";
 import { displayName, formatPeriod, pluralize } from "../../lib/format.ts";
 import { directReports } from "../../lib/people.ts";
 import { hasModule } from "../../lib/modules.ts";
@@ -98,13 +99,13 @@ export default function EmployeeHome() {
     const gsrCycle = gsrCycleInPlay(cycles, today);
     const gsrReview = gsrCycle ? (reviews.find((r) => r.cycle_id === gsrCycle.id) ?? null) : null;
     const omitted = omittedCycleIdsFor(omissions, reviews, profile.id);
-    return { reviews, featured, pillars, criteria, impact, baseline, baselineScores, gsrCycle, gsrReview, goals, recentSops, cycles, companyGoals, jobRole, financials, omittedCycleIds: omitted, omissions, people };
+    return { reviews, scores, featured, pillars, criteria, impact, baseline, baselineScores, gsrCycle, gsrReview, goals, recentSops, cycles, companyGoals, jobRole, financials, omittedCycleIds: omitted, omissions, people };
   }, [companyId, profile.id, profile.job_role_id, year, lead, today]);
 
   if (state.error && !state.data) return <Notice tone="error">{state.error}</Notice>;
   if (!state.data) return <SkeletonRows rows={6} />;
 
-  const { reviews, featured, pillars, criteria, impact, baseline, baselineScores, gsrCycle, gsrReview, goals, recentSops, cycles, companyGoals, jobRole, financials, omittedCycleIds, omissions, people } = state.data;
+  const { reviews, scores, featured, pillars, criteria, impact, baseline, baselineScores, gsrCycle, gsrReview, goals, recentSops, cycles, companyGoals, jobRole, financials, omittedCycleIds, omissions, people } = state.data;
   // An admin omitted this person from this month's GSR: nothing to start, and it says so.
   const gsrOmitted = gsrCycle ? omittedCycleIds.includes(gsrCycle.id) : false;
   const showFinancials = jobRole?.dashboard_modules.includes("financials") ?? false;
@@ -127,6 +128,9 @@ export default function EmployeeHome() {
   const gsrPillar = pillars.find((p) => p.scoring_type === "gsr_goals" && p.is_active) ?? null;
   const scoredCycle = scoredCycleInPlay(cycles, today);
   const gsrQuarter = gsrPillar && scoredCycle ? scoreGsrMonths(scoredCycle, cycles, goals, reviews, gsrPillar.required_goals, omittedCycleIds) : null;
+  // Once the person's review in that cycle is signed off, the line item it was signed off with,
+  // never a live tally beside the record.
+  const gsrSignedOff = scoredCycle ? signedOffGsrLine(reviews.find((r) => r.cycle_id === scoredCycle.id), scores, pillars) : undefined;
   const ratingPillars = pillars.filter((p) => p.scoring_type === "rating" && p.is_active);
   // Up or down since the last signed-off review, per criterion, the way a season's ratings move.
   const moves = criteria
@@ -280,9 +284,9 @@ export default function EmployeeHome() {
                 <p className="text-sm text-ink-2">Your manager sets your ratings on your profile. They show here, with how they move review to review.</p>
               )}
               {onDemand ? (
-                gsrPillar && scoredCycle ? <GsrPeriodLine companyId={companyId} personId={profile.id} cycle={scoredCycle} /> : null
+                gsrPillar && scoredCycle ? <GsrPeriodLine companyId={companyId} personId={profile.id} cycle={scoredCycle} signedOff={gsrSignedOff} /> : null
               ) : gsrQuarter && scoredCycle ? (
-                <GsrQuarterLine cycle={scoredCycle} figure={gsrQuarter} />
+                <GsrQuarterLine cycle={scoredCycle} figure={gsrQuarter} signedOff={gsrSignedOff} />
               ) : null}
             </Section>
           ) : null}

@@ -4,6 +4,8 @@
 // admin and read only for a manager. Every number here comes from the scoring engine, never from
 // arithmetic of its own. In a company whose GSRs are on demand (0047), the line under the impact
 // score reads the GSRs done inside the open scored review's period instead of its locked months.
+// Once the person's review in that cycle is signed off, the line reads the figure it was signed off
+// with.
 import { Link } from "react-router-dom";
 import Badge from "../../ui/Badge.tsx";
 import BlurInput from "../../ui/BlurInput.tsx";
@@ -19,7 +21,7 @@ import DeliverablesPanel from "../DeliverablesPanel.tsx";
 import { REVIEW_STATUS_TONE } from "../../status.ts";
 import { useHub } from "../../../context/HubContext.tsx";
 import { roundScore, scoreProfile } from "../../../lib/gsr/scoring.ts";
-import { latestScoredReview, previousCompletedReview, reviewHistory } from "../../../lib/gsr/history.ts";
+import { latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "../../../lib/gsr/history.ts";
 import { reviewPath, scoredCycleInPlay } from "../../../lib/gsr/cycles.ts";
 import { scoreGsrMonths } from "../../../lib/gsr/goals.ts";
 import { formatPeriod } from "../../../lib/format.ts";
@@ -47,6 +49,9 @@ export default function PersonReviews({
   // Found by the company's date, never the viewer's device clock.
   const scoredCycle = scoredCycleInPlay(cycles, companyToday(company!.time_zone));
   const gsrQuarter = gsrPillar && scoredCycle && !onDemand ? scoreGsrMonths(scoredCycle, cycles, goals, reviews, gsrPillar.required_goals, omittedCycleIds) : null;
+  // Once their review in that cycle is signed off, the line item it was signed off with, never a
+  // live tally beside the record.
+  const gsrSignedOff = scoredCycle ? signedOffGsrLine(reviews.find((r) => r.cycle_id === scoredCycle.id), scores, pillars) : undefined;
 
   const rows = reviewHistory(reviews, cycles, pillars, scores);
   // The newest review and the newest scored review are different rows once a monthly Goal
@@ -158,8 +163,8 @@ export default function PersonReviews({
               );
             })}
           </div>
-          {gsrQuarter && scoredCycle ? <GsrQuarterLine cycle={scoredCycle} figure={gsrQuarter} /> : null}
-          {onDemand && gsrPillar && scoredCycle ? <GsrPeriodLine companyId={companyId} personId={person.id} cycle={scoredCycle} /> : null}
+          {gsrQuarter && scoredCycle ? <GsrQuarterLine cycle={scoredCycle} figure={gsrQuarter} signedOff={gsrSignedOff} /> : null}
+          {onDemand && gsrPillar && scoredCycle ? <GsrPeriodLine companyId={companyId} personId={person.id} cycle={scoredCycle} signedOff={gsrSignedOff} /> : null}
         </Section>
       ) : null}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
