@@ -8,7 +8,7 @@
 import { fromBase64, fromBase64Url, toBase64Url } from "./bytes.ts";
 
 export const TOKEN_FORMAT = "v1:";
-export const TOKENS_NOT_SET_UP = "Connections are not set up yet. Ask Rococo Creative to finish the setup.";
+export const TOKENS_NOT_SET_UP = "Connections are not set up yet. Ask your hub administrator to finish the setup.";
 
 export type TokenField = "access_token" | "refresh_token" | "account_id";
 export type TokenOwner = { connectionId: string } | { pendingId: string };

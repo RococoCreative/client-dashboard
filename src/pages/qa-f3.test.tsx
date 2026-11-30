@@ -117,11 +117,12 @@ describe("a Rococo admin's person page", () => {
     const riley = KLASIK.profiles[2];
     setMockRococoFlag(riley.id, true);
     try {
-      // On Setup, where the hub role is changed for everyone else: it reads Rococo Creative, with
-      // no Role select and no account actions.
+      // On Setup, where the hub role is changed for everyone else: it reads Admin, never Rococo,
+      // with no Role select and no account actions.
       const rococoRow = renderWithHub(<PersonPage />, admin, personAt(riley.id, "setup"));
       expect(await screen.findByRole("heading", { name: "Riley Park" })).toBeInTheDocument();
-      expect(await screen.findByText("Rococo Creative")).toBeInTheDocument();
+      expect((await screen.findByText("Role")).nextElementSibling).toHaveTextContent("Admin");
+      expect(screen.queryByText(/rococo/i)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Edit role" })).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Role")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Deactivate|Reactivate|Remove/ })).not.toBeInTheDocument();
@@ -133,7 +134,7 @@ describe("a Rococo admin's person page", () => {
     renderWithHub(<PersonPage />, admin, personAt(riley.id, "setup"));
     await userEvent.click(await screen.findByRole("button", { name: "Edit role" }));
     expect(await screen.findByLabelText("Role")).toBeEnabled();
-    expect(screen.queryByText("Rococo Creative")).not.toBeInTheDocument();
+    expect(screen.queryByText(/rococo/i)).not.toBeInTheDocument();
   });
 });
 

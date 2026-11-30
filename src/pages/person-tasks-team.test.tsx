@@ -223,7 +223,7 @@ describe("the person page for an admin", () => {
     await user.click(await screen.findByRole("button", { name: "Edit divisions and view access" }));
     await screen.findByRole("group", { name: "Divisions" });
     expect(screen.queryByRole("group", { name: "Can view" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Only an owner or Rococo can change that\./)).toBeInTheDocument();
+    expect(screen.getByText(/Only an owner can change that\./)).toBeInTheDocument();
     asAdmin.unmount();
 
     renderPerson(harper.id, rbaOwner, "setup");

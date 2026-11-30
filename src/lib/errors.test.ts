@@ -93,3 +93,18 @@ describe("requireRows", () => {
     expect(() => requireRows(null)).toThrow(NOT_CHANGED_MESSAGE);
   });
 });
+
+// A client screen never names Rococo (CLAUDE.md rule 10): the database's own refusals that do are
+// reworded where the app reads them.
+describe("errorMessage on a refusal that names Rococo", () => {
+  it("rewords each one for the company's own people", () => {
+    expect(errorMessage(new Error("Only an owner or Rococo can make someone an owner."))).toBe("Only an owner can make someone an owner.");
+    expect(errorMessage(new Error("Only an owner or Rococo can choose who sees the divisions."))).toBe("Only an owner can choose who sees the divisions.");
+    expect(errorMessage(new Error("A Rococo admin's profile can only be changed by Rococo."))).toBe("Only your hub administrator can change this person's profile.");
+    expect(errorMessage(new Error("A Rococo admin is removed by Rococo."))).toBe("Only your hub administrator can remove this person.");
+    expect(errorMessage(new Error("Only Rococo admins can change company assignment or Rococo access."))).toBe("Only your hub administrator can change that.");
+    expect(errorMessage(new Error("An @rocococreative.io address belongs to Rococo staff, so it cannot be invited to a company."))).toBe("That address cannot be invited to a company.");
+    expect(errorMessage(new Error("Google Sheets is not set up yet. Ask Rococo Creative to add the app keys."))).toBe("Google Sheets is not set up yet. Ask your hub administrator to add the app keys.");
+    expect(errorMessage(new Error("Data sources are turned off for this company. A Rococo admin can turn them on."))).toBe("Data sources are turned off for this company. Your hub administrator can turn them on.");
+  });
+});

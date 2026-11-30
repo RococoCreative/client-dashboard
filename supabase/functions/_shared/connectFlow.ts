@@ -10,7 +10,7 @@ import { PROVIDER_KEYS, type ProviderKey } from "./providers.ts";
 export const CONNECT_ERROR_TEXT = {
   cancelled: "The sign-in was cancelled or refused. Nothing changed.",
   expired: "This sign-in link was already used or has expired. Start the connection again.",
-  not_set_up: "This tool is not set up yet. Ask Rococo Creative to finish the setup.",
+  not_set_up: "This tool is not set up yet. Ask your hub administrator to finish the setup.",
   refused: "The tool refused the sign-in. Try again from Settings.",
   one_location: "Choose one sub-account when installing; an agency-wide install is not supported.",
   no_account: "The tool did not say which account was connected. Try again from Settings.",

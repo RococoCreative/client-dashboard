@@ -80,7 +80,7 @@ export default function PersonGsrs({ companyId, data, person, update, onError }:
           ) : !state.data ? (
             <SkeletonRows rows={3} />
           ) : (
-            <GsrList gsrs={state.data.gsrs} names={state.data.names} viewer={me} people={data.people} />
+            <GsrList gsrs={state.data.gsrs} names={state.data.names} people={data.people} />
           )}
         </div>
       </Section>

@@ -69,7 +69,25 @@ function friendly(message: string, code: string, fallback: string): string {
     return "Some of that will not save as entered. Check the values and try again.";
   }
   if (isRaw(message, code)) return fallback;
-  return message;
+  return neutral(message);
+}
+
+// A refusal the database or an Edge Function wrote that names Rococo, reworded for the company's
+// own people: a client screen never names Rococo, and a line that points somewhere for help says
+// "your hub administrator". The sentences stay as written in the migrations (append-only); this is
+// where the app reads them. Anything Rococo-only (the Rococo admin list) never reaches a client.
+const NEUTRAL: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\ban owner or Rococo\b/g, "an owner"],
+  [/^A Rococo admin's profile can only be changed by Rococo\.$/, "Only your hub administrator can change this person's profile."],
+  [/^A Rococo admin is removed by Rococo\.$/, "Only your hub administrator can remove this person."],
+  [/^Only Rococo admins can .*$/, "Only your hub administrator can change that."],
+  [/^An @rocococreative\.io address belongs to Rococo staff, so it cannot be (.*)$/, "That address cannot be $1"],
+  [/\bAsk Rococo Creative\b/g, "Ask your hub administrator"],
+  [/\bA Rococo admin can\b/g, "Your hub administrator can"],
+];
+
+function neutral(message: string): string {
+  return NEUTRAL.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), message);
 }
 
 // A delete or bulk update that RLS filtered out, or that found the row already gone, returns no

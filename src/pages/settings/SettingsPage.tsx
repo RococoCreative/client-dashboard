@@ -146,7 +146,7 @@ function CompanyTab({ company }: { company: Company }) {
           {saved ? <div className="mt-4"><Notice tone="success">Saved.</Notice></div> : null}
         </Section>
       )}
-      <Section eyebrow="Managed by Rococo" title="Theme and sign-in">
+      <Section eyebrow="Managed by your hub administrator" title="Theme and sign-in">
         <dl className="space-y-3 text-sm">
           <div>
             <dt className="text-[11px] font-medium uppercase tracking-label text-ink-3">Theme</dt>
@@ -165,7 +165,7 @@ function CompanyTab({ company }: { company: Company }) {
             <dd className="mt-0.5 font-mono text-[12px] text-ink">{company.slug}</dd>
           </div>
         </dl>
-        {!isRococo ? <p className="mt-4 text-[12px] text-ink-3">To change the theme or domains, ask Rococo Creative.</p> : null}
+        {!isRococo ? <p className="mt-4 text-[12px] text-ink-3">To change the theme or domains, ask your hub administrator.</p> : null}
       </Section>
     </div>
   );

@@ -72,7 +72,7 @@ export default function MyGsrOnDemand() {
             {isDue ? <p className="mt-3 text-[13px] font-medium text-ink">A GSR is due.</p> : null}
           </Section>
           <Section eyebrow="Goal setting" title="Your GSRs">
-            <GsrList gsrs={gsrs} names={state.data.names} viewer={profile} people={[profile]} />
+            <GsrList gsrs={gsrs} names={state.data.names} people={[profile]} />
           </Section>
         </div>
       )}

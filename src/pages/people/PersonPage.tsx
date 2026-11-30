@@ -40,8 +40,8 @@ import { hasModule } from "../../lib/modules.ts";
 import { omittedCycleIdsFor } from "../../lib/gsr/cycles.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { displayName, formatDate } from "../../lib/format.ts";
-import { formatTenure, hasAccount, ledBy } from "../../lib/people.ts";
-import { ROLE_LABELS, type Goal, type ImpactScore, type Profile } from "../../types/database.ts";
+import { formatTenure, hasAccount, ledBy, roleLabel } from "../../lib/people.ts";
+import type { Goal, ImpactScore, Profile } from "../../types/database.ts";
 import { personTabsFor, reportsTo, type PersonRecord, type PersonTabProps } from "./personTabs.ts";
 
 // The key a write belongs to: the person and the company the page showed when it was made.
@@ -198,7 +198,7 @@ export default function PersonPage() {
       <PageHeader
         backTo="/people"
         backLabel="People"
-        eyebrow={person.title ?? ROLE_LABELS[person.role]}
+        eyebrow={person.title ?? roleLabel(person)}
         title={displayName(person)}
         description={
           <span className="flex flex-wrap items-center gap-2">

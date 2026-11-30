@@ -130,7 +130,7 @@ describe("describeAuditEventPlain", () => {
     [
       "a permission edit, named from its row",
       on("company_capabilities", "update", { min_role: { old: "owner", new: "rococo" } }, "cap-row-1"),
-      "Permission for Sync now: lowest role changed from Owner to Rococo only",
+      "Permission for Sync now: lowest role changed from Owner to Hub administrator only",
     ],
     [
       "company modules",

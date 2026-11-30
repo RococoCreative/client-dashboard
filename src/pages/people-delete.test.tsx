@@ -109,7 +109,7 @@ describe("who is offered Delete person", () => {
 
   it("offers it nobody on someone ranked above them", async () => {
     renderPerson(kingdomAdmin, `/people/${marcus.id}/setup`);
-    expect(await screen.findByText("Only an owner or Rococo can deactivate or remove this person.")).toBeInTheDocument();
+    expect(await screen.findByText("Only an owner can deactivate or remove this person.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete person" })).not.toBeInTheDocument();
   });
 });

@@ -190,28 +190,42 @@ export function nameFromDirectory(
 }
 
 // Who signed off a review or marked a GSR done, the one wording for every screen that says so (the
-// review page, a GSR's page and the GSR lists). Rococo when the viewer knows it was a Rococo admin
-// (the viewer is that admin, or reads them flagged among the people they see); else their name from
-// the company directory, or from the roster the page read; else Rococo. The last step is the rule,
-// not a guess: a reviewer id always names a living profile (deleting a person clears it, 0049), and
-// the only people outside a company who can sign off or mark done its reviews are Rococo admins,
-// who have no company and so are in no company's directory and in no profile a member reads. Its
-// one known edge: someone Rococo has since moved to another company also reads "Rococo". Null when
-// nobody is stamped (a deleted reviewer, or a GSR carried over from a past month with none): the
-// screen then says nothing about who did it.
+// review page, a GSR's page and the GSR lists). Their name from the company directory, or from the
+// roster the page read; a Rococo admin placed on the roster reads by name like anyone else. A
+// reviewer in neither (a Rococo admin not on the roster, or anyone else outside it) has no name to
+// give, so the screen says it was done without saying by whom: a client screen never names Rococo.
+// Null both then and when nobody is stamped (a deleted reviewer, or a GSR carried over from a past
+// month with none); signedOffLine tells those two apart.
 export function signedOffBy(
   reviewerId: string | null | undefined,
   names: ReadonlyMap<string, string>,
-  viewer: Pick<Profile, "id" | "is_rococo_admin">,
-  people: ReadonlyArray<Pick<Profile, "id" | "is_rococo_admin"> & Partial<Pick<Profile, "full_name">>>,
+  people: ReadonlyArray<Pick<Profile, "id"> & Partial<Pick<Profile, "full_name">>>,
 ): string | null {
   if (!reviewerId) return null;
-  const known = reviewerId === viewer.id ? viewer : people.find((p) => p.id === reviewerId);
-  if (known?.is_rococo_admin) return "Rococo";
   const listed = names.get(reviewerId);
   if (listed !== undefined) return listed;
-  if (known) return people.find((p) => p.id === reviewerId)?.full_name?.trim() || "Unnamed";
-  return "Rococo";
+  const known = people.find((p) => p.id === reviewerId);
+  if (known) return known.full_name?.trim() || "Unnamed";
+  return null;
+}
+
+// The line itself: "Marked done by Harper Quinn", or "Marked done" when whoever did it is not in
+// the company to be named, or null when nobody is stamped, so the screen says nothing about who.
+export function signedOffLine(
+  verb: string,
+  reviewerId: string | null | undefined,
+  names: ReadonlyMap<string, string>,
+  people: ReadonlyArray<Pick<Profile, "id"> & Partial<Pick<Profile, "full_name">>>,
+): string | null {
+  if (!reviewerId) return null;
+  const name = signedOffBy(reviewerId, names, people);
+  return name ? `${verb} by ${name}` : verb;
+}
+
+// A person's hub role as every client screen shows it. A Rococo admin placed on a company's roster
+// reads as an Admin, the access they hold there, and never as Rococo.
+export function roleLabel(person: Pick<Profile, "role" | "is_rococo_admin">): string {
+  return person.is_rococo_admin ? ROLE_LABELS.admin : ROLE_LABELS[person.role];
 }
 
 // The directory keyed by person, for nameFromDirectory.

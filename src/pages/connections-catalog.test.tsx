@@ -113,13 +113,13 @@ describe("the connections catalog", () => {
     expect(cardNames()).toEqual(["CompanyCam"]);
   });
 
-  it("says 'No tools match. Ask Rococo for the one you use, and it goes on the list.' when nothing matches", async () => {
+  it("says 'No tools match. Ask your hub administrator for the one you use, and it goes on the list.' when nothing matches", async () => {
     const user = userEvent.setup();
     renderCatalog();
     await findCard("QuickBooks Online");
     await user.type(screen.getByRole("searchbox", { name: "Search tools" }), "nothing like this");
     expect(cardNames()).toEqual([]);
-    expect(screen.getByText("No tools match. Ask Rococo for the one you use, and it goes on the list.")).toBeInTheDocument();
+    expect(screen.getByText("No tools match. Ask your hub administrator for the one you use, and it goes on the list.")).toBeInTheDocument();
   });
 
   it("shows Not available yet and no Connect when loadConnectorSetup says QuickBooks keys are missing", async () => {
@@ -127,7 +127,7 @@ describe("the connections catalog", () => {
     renderCatalog();
     const qbo = await findCard("QuickBooks Online");
     expect(within(qbo).getByText("Not available yet")).toBeInTheDocument();
-    expect(within(qbo).getByText("Rococo is setting this up.")).toBeInTheDocument();
+    expect(within(qbo).getByText("Your hub administrator is setting this up.")).toBeInTheDocument();
     expect(within(qbo).queryByRole("button")).not.toBeInTheDocument();
     expect(figure("Available")).toBe("0");
   });
@@ -169,7 +169,7 @@ describe("the connections catalog", () => {
     expect(within(qbo).getByText("Not connected")).toBeInTheDocument();
     release({ quickbooks: false, gohighlevel: true, google_sheets: true });
     expect(await within(qbo).findByText("Not available yet")).toBeInTheDocument();
-    expect(within(qbo).getByText("Rococo is setting this up.")).toBeInTheDocument();
+    expect(within(qbo).getByText("Your hub administrator is setting this up.")).toBeInTheDocument();
     expect(within(qbo).queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -177,7 +177,7 @@ describe("the connections catalog", () => {
     renderCatalog(klasikAdmin);
     const sheets = await findCard("Google Sheets");
     expect(within(sheets).getByText("Not on for this company")).toBeInTheDocument();
-    expect(within(sheets).getByText("Needs Data sources, which Rococo turns on.")).toBeInTheDocument();
+    expect(within(sheets).getByText("Needs Data sources, which your hub administrator turns on.")).toBeInTheDocument();
     expect(within(sheets).queryByRole("button")).not.toBeInTheDocument();
     // Monday follows its module the same way.
     expect(within(card("Monday.com")).getByText("Not on for this company")).toBeInTheDocument();
@@ -586,7 +586,7 @@ describe("the detail panel", () => {
     await user.click(within(ghl).getByRole("button", { name: "Manage GoHighLevel" }));
     const panel = await screen.findByRole("dialog", { name: "GoHighLevel" });
     expect(within(panel).queryByRole("button", { name: "Reconnect" })).not.toBeInTheDocument();
-    expect(within(panel).getByText("Rococo is setting this up.")).toBeInTheDocument();
+    expect(within(panel).getByText("Your hub administrator is setting this up.")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
   });
 
@@ -643,7 +643,7 @@ describe("the detail panel", () => {
     await user.click(within(ghl).getByRole("button", { name: "Manage GoHighLevel" }));
     const panel = await screen.findByRole("dialog", { name: "GoHighLevel" });
     expect(within(panel).queryByRole("button", { name: "Reconnect" })).not.toBeInTheDocument();
-    expect(within(panel).getByText("Rococo is setting this up.")).toBeInTheDocument();
+    expect(within(panel).getByText("Your hub administrator is setting this up.")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
   });
 

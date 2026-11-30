@@ -171,7 +171,7 @@ describe("the person page for an admin", () => {
     const role = screen.getByLabelText("Role");
     expect(role).toBeDisabled();
     expect(role).toHaveValue("owner");
-    expect(screen.getByText("Only an owner or Rococo can change this person's role.")).toBeInTheDocument();
+    expect(screen.getByText("Only an owner can change this person's role.")).toBeInTheDocument();
   });
 
   it("shows three open tasks on Overview with a way to all of them", async () => {
@@ -223,7 +223,9 @@ describe("a Rococo admin's row", () => {
     renderPerson(rbaAdmin, `/people/${noor.id}`);
     expect(await screen.findByRole("heading", { name: "Noor Haddad" })).toBeInTheDocument();
     expect(await tabNames()).toEqual(["Overview", "GSR and goals", "Scorecard", "Reviews", "Setup"]);
-    expect(screen.getByText("Rococo Creative")).toBeInTheDocument();
+    // On the roster a Rococo admin reads as an Admin, by name, never as Rococo (CLAUDE.md rule 10).
+    expect(screen.getByText("Hub access").nextElementSibling).toHaveTextContent("Admin");
+    expect(screen.queryByText(/rococo/i)).not.toBeInTheDocument();
     expect(await screen.findByText("RBA North")).toBeInTheDocument();
 
     await user.click(within(await tabRow()).getByRole("link", { name: "Reviews" }));
@@ -237,7 +239,8 @@ describe("a Rococo admin's row", () => {
     await user.click(within(await tabRow()).getByRole("link", { name: "Setup" }));
     await user.click(await screen.findByRole("button", { name: "Edit name" }));
     expect(screen.getByLabelText("Name")).toBeEnabled();
-    expect(screen.getByText("Rococo Creative")).toBeInTheDocument();
+    expect(screen.getByText("Role").nextElementSibling).toHaveTextContent("Admin");
+    expect(screen.queryByText(/rococo/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit role" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit divisions and view access" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Deactivate|Reactivate|Remove/ })).not.toBeInTheDocument();

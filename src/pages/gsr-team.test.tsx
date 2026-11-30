@@ -267,21 +267,24 @@ describe("a manager over a manager", () => {
 describe("who signed off a review", () => {
   const q3 = RBA.cycles[0];
 
-  it("credits Rococo when the reviewer is in neither the company's directory nor its roster", async () => {
-    // Only a Rococo admin signs off from outside the company; a deleted reviewer is cleared (0049).
+  // A client screen never names Rococo (CLAUDE.md rule 10): a reviewer the company does not know
+  // reads with no name, so the line says only when it was completed.
+  it("names nobody when the reviewer is in neither the company's directory nor its roster", async () => {
     const review = RBA.reviews.find((r) => r.cycle_id === q3.id && r.status !== "complete" && r.employee_id !== rowan.id)!;
     await updateReview(review.id, { status: "complete", completed_at: new Date().toISOString(), reviewer_id: "rococo-user-1" });
     renderWithHub(<ReviewPage />, rbaAdmin, reviewAt(review.id));
-    expect(await screen.findByText(/by Rococo/)).toBeInTheDocument();
-    expect(screen.queryByText(/by someone no longer listed/)).not.toBeInTheDocument();
+    const line = await screen.findByText(/^Completed /);
+    expect(line.textContent).not.toMatch(/ by /);
+    expect(document.body.textContent).not.toMatch(/rococo/i);
   });
 
-  it("says Rococo to the Rococo admin who signed it off", async () => {
+  it("names nobody to the Rococo admin who signed it off from outside the roster", async () => {
     const rococo = makeHub("rococo", RBA.company);
     const review = RBA.reviews.find((r) => r.cycle_id === q3.id && r.employee_id === rowan.id) ?? (await ensureReview(q3.id, RBA.company.id, rowan.id));
     await updateReview(review.id, { status: "complete", completed_at: new Date().toISOString(), reviewer_id: rococo.profile.id });
     renderWithHub(<ReviewPage />, rococo, reviewAt(review.id));
-    expect(await screen.findByText(/by Rococo/)).toBeInTheDocument();
+    const line = await screen.findByText(/^Completed /);
+    expect(line.textContent).not.toMatch(/ by /);
   });
 });
 

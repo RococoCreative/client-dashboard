@@ -21,8 +21,9 @@ export interface ThemePreset {
 export const THEMES: Record<ThemeKey, ThemePreset> = {
   rococo: {
     key: "rococo",
-    label: "Rococo",
-    description: "Forest and sand on paper. The default, the login screen, and the Rococo view.",
+    // The key stays rococo (keys are data); the label is what a company's own Settings shows.
+    label: "Forest",
+    description: "Forest and sand on paper. The default, and the sign-in screen's.",
     mode: "light",
     accent: "#39443C",
   },

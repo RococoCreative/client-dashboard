@@ -25,8 +25,8 @@ import { averageScore } from "../../../lib/gsr/scoring.ts";
 import { latestGsrScore, latestScoredReview, reviewHistory } from "../../../lib/gsr/history.ts";
 import { reviewPath } from "../../../lib/gsr/cycles.ts";
 import { formatDate, pluralize } from "../../../lib/format.ts";
-import { divisionLabel, formatTenure, ledBy } from "../../../lib/people.ts";
-import { ROLE_LABELS, type Goal } from "../../../types/database.ts";
+import { divisionLabel, formatTenure, ledBy, roleLabel } from "../../../lib/people.ts";
+import type { Goal } from "../../../types/database.ts";
 import { reportsTo, type PersonTabProps } from "../../../pages/people/personTabs.ts";
 
 // One label and its value in the details strip.
@@ -98,7 +98,7 @@ export default function PersonOverview({ companyId, data, person }: PersonTabPro
           </Detail>
           {placed !== null ? <Detail label="Division">{placed}</Detail> : null}
           <Detail label="Reports to">{manager.name ? `${manager.name}${manager.inactive ? " (inactive)" : ""}` : "Nobody"}</Detail>
-          <Detail label="Hub access">{rococo ? "Rococo Creative" : ROLE_LABELS[person.role]}</Detail>
+          <Detail label="Hub access">{roleLabel(person)}</Detail>
           <Detail label="Department">{person.department || "Not set"}</Detail>
           <Detail label="Phone">{person.phone || "Not set"}</Detail>
         </dl>

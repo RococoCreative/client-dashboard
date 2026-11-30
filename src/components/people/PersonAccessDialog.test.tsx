@@ -187,7 +187,7 @@ describe("History and Remove", () => {
     const goals = vi.spyOn(gsrService, "listGoals");
     try {
       const first = renderWithHub(<Harness person={owner} />, rbaAdmin);
-      expect(await screen.findByText("Only an owner or Rococo can deactivate or remove this person.")).toBeInTheDocument();
+      expect(await screen.findByText("Only an owner can deactivate or remove this person.")).toBeInTheDocument();
       first.unmount();
       renderWithHub(<Harness person={rbaAdmin.profile} />, rbaAdmin);
       expect(await screen.findByText("This is you. Another admin deactivates your account if it comes to that.")).toBeInTheDocument();

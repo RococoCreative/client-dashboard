@@ -302,7 +302,7 @@ export default function ConnectionsCatalog({ company }: { company: Company }) {
           </div>
           {groups.length === 0 ? (
             <p className={`mt-6 rounded-lg border border-dashed border-line-strong px-6 py-8 text-center ${metaClass}`}>
-              No tools match. Ask Rococo for the one you use, and it goes on the list.
+              No tools match. Ask your hub administrator for the one you use, and it goes on the list.
             </p>
           ) : null}
           {groups.map(({ group, cards: list }) => (

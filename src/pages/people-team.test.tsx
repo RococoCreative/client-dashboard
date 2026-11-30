@@ -334,7 +334,7 @@ describe("a viewer who sees only some divisions", () => {
   it("reads the divisions in Settings without changing them", async () => {
     renderWithHub(<DivisionsPanel companyId={RBA.company.id} />, northOnly);
     expect(await screen.findByText("RBA South")).toBeInTheDocument();
-    expect(screen.getByText(/only an owner, Rococo, or an admin who sees every division/)).toBeInTheDocument();
+    expect(screen.getByText(/only an owner or an admin who sees every division/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Remove|Add division|^Edit / })).not.toBeInTheDocument();
   });

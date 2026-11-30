@@ -1,9 +1,10 @@
 // Every score of record on the person's profile, credited to whoever made it, and the screens around
 // them honest about what they know: the Overview's latest GSR (a locked month or a GSR on demand
 // marked done) beside the latest review score, an average that counts only scored reviews, a GSR
-// Rococo marked done credited to Rococo for every viewer, Scorecards that says a failed
-// read rather than "0/N", a cycle's not-started count that agrees with its table, no New GSR for
-// someone inactive, the person with nobody above them told that Rococo closes their GSRs, one busy
+// a Rococo admin marked done read by name when they are on the roster and with no name when they
+// are not (never as Rococo), Scorecards that says a failed read rather than "0/N", a cycle's
+// not-started count that agrees with its table, no New GSR for someone inactive, the person with
+// nobody above them told that their hub administrator closes their GSRs, one busy
 // state for every Mark done on a GSR's page, the attention card on the company's date, and an
 // impact score with nothing to weigh reading "-". Each test reads the in-memory data layer the way
 // the page does, acting as the person the hub was rendered for.
@@ -233,25 +234,28 @@ describe("who marked a GSR done", () => {
     setMockGsrMode(KINGDOM.company.id, "on_demand");
   });
 
-  it("says Rococo to the Rococo admin who marked it, on the GSR and in the person's list", async () => {
+  // A client screen never names Rococo (CLAUDE.md rule 10): someone the company knows reads by
+  // name, a Rococo admin on the roster included, and anyone outside it reads with no name at all.
+  it("names nobody to the Rococo admin who marked it from outside the roster, on the GSR and in the person's list", async () => {
     const rococo = makeHub("rococo", rbaOnDemand);
     const gsr = done(RBA.company, rowan.id, "2026-09-08", "2026-09-10", 76, ROCOCO_ID);
     const page = renderGsr(gsr, rococo);
-    expect(await screen.findByText("76% · Marked done by Rococo")).toBeInTheDocument();
+    expect(await screen.findByText("76% · Marked done")).toBeInTheDocument();
     page.unmount();
     renderPerson(rococo, `/people/${rowan.id}/gsr`);
     const list = await screen.findByRole("list", { name: "GSRs" });
-    expect(await within(list).findByText("Marked done by Rococo")).toBeInTheDocument();
+    expect(await within(list).findByText("Marked done")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/rococo/i);
   });
 
-  it("says Rococo to an admin and to an owner who can see the Rococo admin on their roster", async () => {
+  it("names a Rococo admin on the roster by name to an admin and to an owner, never as Rococo", async () => {
     flagRococo(noor);
     const rba = done(RBA.company, rowan.id, "2026-09-08", "2026-09-10", 76, noor.id);
     const page = renderGsr(rba, makeHub("admin", rbaOnDemand));
-    expect(await screen.findByText("76% · Marked done by Rococo")).toBeInTheDocument();
+    expect(await screen.findByText(`76% · Marked done by ${noor.full_name}`)).toBeInTheDocument();
     page.unmount();
     const person = renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}/gsr`);
-    expect(await within(await screen.findByRole("list", { name: "GSRs" })).findByText("Marked done by Rococo")).toBeInTheDocument();
+    expect(await within(await screen.findByRole("list", { name: "GSRs" })).findByText(`Marked done by ${noor.full_name}`)).toBeInTheDocument();
     person.unmount();
 
     flagRococo(theo);
@@ -259,26 +263,27 @@ describe("who marked a GSR done", () => {
     const owner = makeHub("owner", kingdomOnDemand);
     expect(owner.profile.id).toBe(marcus.id);
     renderGsr(kingdom, owner);
-    expect(await screen.findByText("81% · Marked done by Rococo")).toBeInTheDocument();
+    expect(await screen.findByText(`81% · Marked done by ${theo.full_name}`)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/rococo/i);
   });
 
-  it("says Rococo to an admin and an owner for a reviewer in neither the directory nor the roster", async () => {
-    // A Rococo admin with no company is the only one who marks a GSR done from outside it.
+  it("says only Marked done to an admin and an owner for a reviewer in neither the directory nor the roster", async () => {
     const rba = done(RBA.company, rowan.id, "2026-09-08", "2026-09-10", 76, ROCOCO_ID);
     const page = renderGsr(rba, makeHub("admin", rbaOnDemand));
-    expect(await screen.findByText("76% · Marked done by Rococo")).toBeInTheDocument();
+    expect(await screen.findByText("76% · Marked done")).toBeInTheDocument();
     page.unmount();
     const list = renderPerson(makeHub("admin", rbaOnDemand), `/people/${rowan.id}/gsr`);
-    expect(await within(await screen.findByRole("list", { name: "GSRs" })).findByText("Marked done by Rococo")).toBeInTheDocument();
+    expect(await within(await screen.findByRole("list", { name: "GSRs" })).findByText("Marked done")).toBeInTheDocument();
     list.unmount();
 
     const kingdom = done(KINGDOM.company, dana.id, "2026-09-08", "2026-09-10", 81, ROCOCO_ID);
     const owner = makeHub("owner", kingdomOnDemand);
     const ownerPage = renderGsr(kingdom, owner);
-    expect(await screen.findByText("81% · Marked done by Rococo")).toBeInTheDocument();
+    expect(await screen.findByText("81% · Marked done")).toBeInTheDocument();
     ownerPage.unmount();
     renderPerson(owner, `/people/${dana.id}/gsr`);
-    expect(await within(await screen.findByRole("list", { name: "GSRs" })).findByText("Marked done by Rococo")).toBeInTheDocument();
+    expect(await within(await screen.findByRole("list", { name: "GSRs" })).findByText("Marked done")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/rococo/i);
   });
 
   it("says nobody did it when the reviewer was cleared, as deleting a person clears it", async () => {
@@ -287,7 +292,7 @@ describe("who marked a GSR done", () => {
     const list = await screen.findByRole("list", { name: "GSRs" });
     const row = (await within(list).findByRole("link", { name: "Sep 1, 2026" })).closest("li") as HTMLElement;
     expect(within(row).getByText("76%")).toBeInTheDocument();
-    expect(within(row).queryByText(/Marked done by/)).not.toBeInTheDocument();
+    expect(within(row).queryByText(/Marked done/)).not.toBeInTheDocument();
   });
 
   it("names a colleague from the directory in the list as on the page", async () => {
@@ -300,11 +305,11 @@ describe("who marked a GSR done", () => {
 describe("the person with nobody above them", () => {
   beforeEach(() => setMockGsrMode(RBA.company.id, "on_demand"));
 
-  it("is told Rococo marks their GSR done, not their manager", async () => {
+  it("is told their hub administrator marks their GSR done, not their manager", async () => {
     // Alex runs RBA: nobody in the company leads them.
     const gsr = seed(RBA.company, alex.id);
     renderGsr(gsr, makeHub("admin", rbaOnDemand));
-    expect(await screen.findByText("Rococo marks this GSR done, as nobody in the company is above you.")).toBeInTheDocument();
+    expect(await screen.findByText("Your hub administrator marks this GSR done, as nobody in the company is above you.")).toBeInTheDocument();
     expect(screen.queryByText("Your manager marks this GSR done.")).not.toBeInTheDocument();
   });
 

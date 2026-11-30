@@ -216,7 +216,7 @@ export function AccountControls({
       {self ? (
         <p className={secondaryClass}>This is you. Another admin deactivates your account if it comes to that.</p>
       ) : !canChange ? (
-        <p className={secondaryClass}>Only an owner or Rococo can deactivate or remove this person.</p>
+        <p className={secondaryClass}>Only an owner can deactivate or remove this person.</p>
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -259,7 +259,7 @@ export function readCredentials(def: ProviderDef): Credentials | null {
 
 export function credentialsFor(def: ProviderDef): Credentials {
   const credentials = readCredentials(def);
-  if (!credentials) throw new HttpError(503, `${def.label} is not set up yet. Ask Rococo Creative to add the app keys.`);
+  if (!credentials) throw new HttpError(503, `${def.label} is not set up yet. Ask your hub administrator to add the app keys.`);
   return credentials;
 }
 

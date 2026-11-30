@@ -75,8 +75,9 @@ function EventRow({ event, companies, profiles }: { event: AuditEvent; companies
 
 function CompanyEventRow({ event, names }: { event: AuditEvent; names: AuditNames }) {
   const actorName = event.actor_profile_id ? names.people.get(event.actor_profile_id) : undefined;
-  // Rococo staff are not on the company's roster, so a Rococo change reads as Rococo.
-  const by = actorName ?? (event.actor_kind === "rococo" ? "Rococo" : event.actor_kind === "system" ? "System" : "Someone");
+  // A Rococo admin not on the company's roster has no name here, and a client screen never names
+  // Rococo, so their change reads as the hub administrator's.
+  const by = actorName ?? (event.actor_kind === "rococo" ? "Hub administrator" : event.actor_kind === "system" ? "System" : "Someone");
   return (
     <tr className="hover:bg-surface-2/60">
       <td className={`${tdClass} align-top text-[12.5px] text-ink-2 sm:whitespace-nowrap`}>{formatDateTime(event.created_at)}</td>

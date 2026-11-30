@@ -187,8 +187,8 @@ function googleKeys(): { clientId: string; clientSecret: string } | null {
 
 // The line a source shows when its provider's app keys are missing.
 const NOT_SET_UP: Record<SyncProvider, string> = {
-  google_sheets: "Google Sheets is not set up yet. Ask Rococo Creative to add the app keys.",
-  quickbooks: "QuickBooks Online is not set up yet. Ask Rococo Creative to add the app keys.",
+  google_sheets: "Google Sheets is not set up yet. Ask your hub administrator to add the app keys.",
+  quickbooks: "QuickBooks Online is not set up yet. Ask your hub administrator to add the app keys.",
 };
 
 function unconfigured(provider: SyncProvider): ProviderAdapter {
@@ -272,7 +272,7 @@ export async function handleSyncRun(req: Request): Promise<Response> {
   const { data: company, error: companyError } = await admin.from("companies").select("modules").eq("id", spec.company_id).maybeSingle();
   if (companyError) throw new Error("The company could not be read.");
   if (!carriesSyncModule((company?.modules as string[] | null | undefined) ?? null)) {
-    throw new HttpError(409, "Data sources are turned off for this company. A Rococo admin can turn them on.");
+    throw new HttpError(409, "Data sources are turned off for this company. Your hub administrator can turn them on.");
   }
   const { data: connection } = await admin.from("company_connections").select(CONNECTION_COLUMNS).eq("id", spec.connection_id).maybeSingle();
   // A disabled source may still be synced by hand, so an admin can test it before enabling it.
@@ -376,7 +376,7 @@ export async function handleSyncDescribe(req: Request): Promise<Response> {
   if (connection.provider !== "google_sheets" || connection.status !== "connected") throw new HttpError(409, "Connect Google Sheets in Settings first.");
 
   const google = googleKeys();
-  if (!google) throw new HttpError(503, "Google Sheets is not set up yet. Ask Rococo Creative to add the app keys.");
+  if (!google) throw new HttpError(503, "Google Sheets is not set up yet. Ask your hub administrator to add the app keys.");
   const keys = await tokenKeys();
   try {
     const description = await describeSheet(

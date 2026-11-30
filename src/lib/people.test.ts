@@ -21,7 +21,9 @@ import {
   ledBy,
   leaderAbove,
   nameFromDirectory,
+  roleLabel,
   signedOffBy,
+  signedOffLine,
   totalAnnual,
   viewerDivisions,
 } from "./people.ts";
@@ -326,31 +328,47 @@ describe("historyCounts", () => {
 
 describe("signedOffBy", () => {
   const names = new Map([["p-harper", "Harper Quinn"]]);
-  const rococo = { id: "p-rococo", is_rococo_admin: true };
-  const admin = { id: "p-alex", is_rococo_admin: false };
 
   it("names someone in the company's directory", () => {
-    expect(signedOffBy("p-harper", names, admin, [])).toBe("Harper Quinn");
+    expect(signedOffBy("p-harper", names, [])).toBe("Harper Quinn");
   });
 
-  it("credits Rococo when the viewer is that Rococo admin, or reads them flagged among the people they see", () => {
-    expect(signedOffBy("p-rococo", names, rococo, [])).toBe("Rococo");
-    expect(signedOffBy("p-rococo", names, admin, [admin, rococo])).toBe("Rococo");
-    // Placed on a company's roster, a Rococo admin is in its directory too: still Rococo who did it.
-    expect(signedOffBy("p-rococo", new Map([["p-rococo", "Austin Rococo"]]), admin, [rococo])).toBe("Rococo");
+  it("names a Rococo admin placed on the roster like anyone else, never as Rococo", () => {
+    expect(signedOffBy("p-rococo", new Map([["p-rococo", "Austin Reed"]]), [])).toBe("Austin Reed");
+    const placed = { id: "p-rococo", is_rococo_admin: true, full_name: "Austin Reed" };
+    expect(signedOffBy("p-rococo", new Map(), [placed])).toBe("Austin Reed");
   });
 
-  it("credits Rococo for a reviewer in neither the directory nor the roster: only Rococo stands outside the company", () => {
-    expect(signedOffBy("p-rococo", names, admin, [admin])).toBe("Rococo");
-    expect(signedOffBy("p-other-rococo", names, rococo, [])).toBe("Rococo");
+  it("names nobody for a reviewer in neither the directory nor the roster", () => {
+    expect(signedOffBy("p-rococo", names, [{ id: "p-alex", full_name: "Alex Morgan" }])).toBeNull();
   });
 
-  it("names someone on the roster the directory missed, rather than crediting Rococo", () => {
-    expect(signedOffBy("p-jamie", new Map(), admin, [{ id: "p-jamie", is_rococo_admin: false, full_name: "Jamie Fox" }])).toBe("Jamie Fox");
+  it("names someone on the roster the directory missed", () => {
+    expect(signedOffBy("p-jamie", new Map(), [{ id: "p-jamie", full_name: "Jamie Fox" }])).toBe("Jamie Fox");
   });
 
   it("has nobody to name when nobody is stamped, as when the reviewer was deleted", () => {
-    expect(signedOffBy(null, names, admin, [])).toBeNull();
+    expect(signedOffBy(null, names, [])).toBeNull();
+  });
+});
+
+describe("signedOffLine", () => {
+  const names = new Map([["p-harper", "Harper Quinn"]]);
+
+  it("says who when the company knows them, and only that it was done when it does not", () => {
+    expect(signedOffLine("Marked done", "p-harper", names, [])).toBe("Marked done by Harper Quinn");
+    expect(signedOffLine("Marked done", "p-outside", names, [])).toBe("Marked done");
+  });
+
+  it("says nothing when nobody is stamped", () => {
+    expect(signedOffLine("Marked done", null, names, [])).toBeNull();
+  });
+});
+
+describe("roleLabel", () => {
+  it("reads a Rococo admin on the roster as an Admin, and anyone else by their role", () => {
+    expect(roleLabel({ role: "employee", is_rococo_admin: true })).toBe("Admin");
+    expect(roleLabel({ role: "manager", is_rococo_admin: false })).toBe("Manager");
   });
 });
 

@@ -43,7 +43,7 @@ import SkeletonRows from "../../components/ui/SkeletonRows.tsx";
 import { useHub } from "../../context/HubContext.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { hasModule } from "../../lib/modules.ts";
-import { hasFullScope, leaderAbove, ledBy, signedOffBy } from "../../lib/people.ts";
+import { hasFullScope, leaderAbove, ledBy, signedOffLine } from "../../lib/people.ts";
 import { assertInCompany } from "../../lib/tenancy.ts";
 import { monthOf } from "../../lib/scorecard.ts";
 import { gsrGoals, isOpen, previousGsr } from "../../lib/gsr/onDemand.ts";
@@ -76,8 +76,8 @@ type ArrivalNotice = "atLimit" | "doneToday";
 
 // The notice for a GSR opened at the limit: the other open GSR is the one to close first. It is
 // closed right here when the Last GSR panel is showing it; otherwise the notice links to it. The
-// person themself hears only who closes it (their manager, or Rococo when nobody in the company is
-// above them), since they never close their own.
+// person themself hears only who closes it (their manager, or the hub administrator when nobody in
+// the company is above them), since they never close their own.
 function LimitNotice({ gsr, personGsrs, last, personName, isOwn, closer }: { gsr: Gsr; personGsrs: Gsr[]; last: Gsr | null; personName: string; isOwn: boolean; closer: string }) {
   const earlier = personGsrs.filter((g) => g.id !== gsr.id && isOpen(g)).sort((a, b) => a.started_on.localeCompare(b.started_on) || a.created_at.localeCompare(b.created_at))[0];
   if (!earlier) return null;
@@ -175,11 +175,11 @@ export default function GsrPage() {
   // (never themself), as the reviews delete policies hold it (0038, 0047).
   const canDelete = (isAdmin && (open || !isOwn)) || leads;
   const required = pillars.find((p) => p.scoring_type === "gsr_goals" && p.is_active)?.required_goals ?? null;
-  const markedBy = signedOffBy(gsr.reviewer_id, names, profile, people);
+  const markedBy = signedOffLine("Marked done", gsr.reviewer_id, names, people);
   // Who closes the person's own GSRs, for the line they read instead of Mark done: someone who leads
-  // them, or Rococo when nobody in the company does (an owner alone at the top, often). Judged only
-  // by a viewer who sees the whole company; anyone else has someone above them.
-  const closer = isOwn && hasFullScope(profile) && !leaderAbove(profile, people) ? "Rococo" : "Your manager";
+  // them, or the hub administrator when nobody in the company does (an owner alone at the top,
+  // often). Judged only by a viewer who sees the whole company; anyone else has someone above them.
+  const closer = isOwn && hasFullScope(profile) && !leaderAbove(profile, people) ? "Your hub administrator" : "Your manager";
   // The GSR before this one, however long ago and whatever its state.
   const last = previousGsr(personGsrs, gsr);
   const back = isOwn ? { to: "/my/gsr", label: "My GSR" } : { to: `/people/${gsr.employee_id}/gsr`, label: personName };
@@ -235,10 +235,10 @@ export default function GsrPage() {
             <span className="text-ink">{personName}</span>
             {employee?.title ? <span>{employee.title}</span> : null}
             <Badge tone={open ? "info" : "success"}>{open ? "In progress" : `Done ${formatDate(gsr.done_on)}`}</Badge>
-            {/* A stored score always shows; who marked it done only when that is known (a GSR
-                carried over from a past month may have no reviewer). */}
+            {/* A stored score always shows; Marked done when someone is stamped (a GSR carried
+                over from a past month may have no reviewer), by name when the company knows them. */}
             {!open && (gsr.gsr_score !== null || markedBy) ? (
-              <span className="tnum text-ink-3">{[gsr.gsr_score !== null ? `${gsr.gsr_score}%` : null, markedBy ? `Marked done by ${markedBy}` : null].filter(Boolean).join(" · ")}</span>
+              <span className="tnum text-ink-3">{[gsr.gsr_score !== null ? `${gsr.gsr_score}%` : null, markedBy].filter(Boolean).join(" · ")}</span>
             ) : null}
           </span>
         }
@@ -261,7 +261,7 @@ export default function GsrPage() {
             )
           ) : isOwn && open ? (
             <p className="max-w-xs text-[12.5px] leading-snug text-ink-3">
-              {closer === "Rococo" ? "Rococo marks this GSR done, as nobody in the company is above you." : "Your manager marks this GSR done."}
+              {closer === "Your manager" ? "Your manager marks this GSR done." : `${closer} marks this GSR done, as nobody in the company is above you.`}
             </p>
           ) : null
         }

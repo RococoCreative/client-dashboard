@@ -18,8 +18,8 @@ import Section from "../ui/Section.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { listDivisions } from "../../services/divisions.ts";
 import { displayName } from "../../lib/format.ts";
-import { divisionLabel, hasAccount, isLeadRole } from "../../lib/people.ts";
-import { ROLE_LABELS, type CompanyDivision, type Profile } from "../../types/database.ts";
+import { divisionLabel, hasAccount, isLeadRole, roleLabel } from "../../lib/people.ts";
+import type { CompanyDivision, Profile } from "../../types/database.ts";
 
 // The same depth limit the database's chain walk has, so a loop saved before 0033 can never spin.
 const MAX_DEPTH = 50;
@@ -84,7 +84,7 @@ function TeamRow({ node, divisions, depth }: { node: Node; divisions: readonly C
             {name}
           </Link>
           <p className="truncate text-[12px] text-ink-3">
-            {[person.title ?? ROLE_LABELS[person.role], divisions.length > 0 ? divisionLabel(person.division_ids, divisions) : null].filter(Boolean).join(" · ")}
+            {[person.title ?? roleLabel(person), divisions.length > 0 ? divisionLabel(person.division_ids, divisions) : null].filter(Boolean).join(" · ")}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2 max-sm:contents">

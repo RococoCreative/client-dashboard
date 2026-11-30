@@ -2373,7 +2373,7 @@ describe("roles", () => {
     expect(within(rosterRowOf("Robin Account")).queryByRole("button")).not.toBeInTheDocument();
     first.unmount();
     const ownerSetup = setupOf(kingdomAdmin, rosterOwner.id);
-    expect(await screen.findByText("Only an owner or Rococo can deactivate or remove this person.")).toBeInTheDocument();
+    expect(await screen.findByText("Only an owner can deactivate or remove this person.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove Sample Roster Owner" })).not.toBeInTheDocument();
     ownerSetup.unmount();
     const marcusSetup = setupOf(kingdomAdmin, marcus.id);
