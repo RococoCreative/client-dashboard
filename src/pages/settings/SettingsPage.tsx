@@ -24,7 +24,7 @@ import MovedCard from "../../components/settings/MovedCard.tsx";
 import { useHub } from "../../context/HubContext.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { listCompanyDomains, updateCompany } from "../../services/companies.ts";
-import { THEMES } from "../../lib/theme.ts";
+import { THEMES, clientThemeLabel } from "../../lib/theme.ts";
 import { hasModule } from "../../lib/modules.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import type { Company } from "../../types/database.ts";
@@ -150,7 +150,7 @@ function CompanyTab({ company }: { company: Company }) {
         <dl className="space-y-3 text-sm">
           <div>
             <dt className="text-[11px] font-medium uppercase tracking-label text-ink-3">Theme</dt>
-            <dd className="mt-0.5 text-ink">{theme.label} <span className="text-ink-3">({theme.mode})</span></dd>
+            <dd className="mt-0.5 text-ink">{clientThemeLabel(company.theme_key)} <span className="text-ink-3">({theme.mode})</span></dd>
             <dd className="text-[12px] text-ink-2">{theme.description}</dd>
           </div>
           <div>

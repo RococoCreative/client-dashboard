@@ -7,14 +7,16 @@ import Notice from "../ui/Notice.tsx";
 import SkeletonRows from "../ui/SkeletonRows.tsx";
 import { metaClass, secondaryClass } from "../ui/type.ts";
 import { useAsync } from "../../hooks/useAsync.ts";
+import { neutralCopy } from "../../lib/errors.ts";
 import { formatDateTime } from "../../lib/format.ts";
 import { listSyncRuns } from "../../services/sync.ts";
 import type { SyncRun } from "../../types/database.ts";
 
-// The first message a failed run recorded: an array of { message } or one { message }.
+// The first message a failed run recorded: an array of { message } or one { message }, worded for
+// the company (neutralCopy): a run stored before a reworded message shipped still reads plainly.
 function firstRunError(detail: unknown): string | null {
   const first = Array.isArray(detail) ? detail[0] : detail;
-  if (first && typeof first === "object" && typeof (first as { message?: unknown }).message === "string") return (first as { message: string }).message;
+  if (first && typeof first === "object" && typeof (first as { message?: unknown }).message === "string") return neutralCopy((first as { message: string }).message);
   return null;
 }
 

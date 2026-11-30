@@ -135,7 +135,11 @@ is the domain model), then src/lib/gsr/scoring.ts (the ported Klasik scoring eng
    identifiers in code, comments, or client-facing text (standard tooling attribution
    trailers in commit messages are fine). Client-facing copy is industry neutral unless a
    company's own configuration says otherwise.
-   Client screens never name Rococo. Anything a company's own people can see inside their hub reads as their own tool: a Rococo admin on the roster appears as an admin by name, a line that points them for help says "your hub administrator", and only a line gated to a Rococo admin viewer may say Rococo. The sign-in screen's "Company Hub by Rococo Creative" credit is the one exception.
+   Client screens never name Rococo. Anything a company's own people can see inside their hub
+   reads as their own tool: a Rococo admin on the roster appears as an admin by name, a line that
+   points them for help says "your hub administrator", and only a line gated to a Rococo admin
+   viewer may say Rococo. The sign-in screen's "Company Hub by Rococo Creative" credit is the one
+   exception.
 11. **File style.** Every file opens with a comment saying why it exists. Components are
     PascalCase files with `export default function Name()`; private sub-components sit
     above the default export; no barrel files. Shared primitives (`components/ui/*`) are the

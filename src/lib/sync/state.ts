@@ -5,6 +5,7 @@
 // forever.
 import { staleRunCutoff } from "../../../supabase/functions/_shared/sync/runner.ts";
 import type { CompanyConnection, SyncSource } from "../../types/database.ts";
+import { neutralCopy } from "../errors.ts";
 
 export type SyncState = "not_connected" | "awaiting_first_sync" | "syncing" | "failed" | "stale" | "synced";
 export const SYNC_STATE_LABELS: Record<SyncState, string> = {
@@ -78,14 +79,16 @@ export function runCutOff(source: Pick<SyncSource, "last_status" | "last_attempt
 }
 
 // The plain line under a failed source: a cut-off run says so, since any error on the row is
-// from an older run; otherwise the source's own error, then the connection's.
+// from an older run; otherwise the source's own error, then the connection's, each stored text
+// worded for the company (neutralCopy).
 export function failureDetail(
   source: Pick<SyncSource, "last_status" | "last_attempt_at" | "last_error">,
   now: Date,
   connection: Pick<CompanyConnection, "last_error"> | null = null,
 ): string {
   if (runCutOff(source, now)) return "The last sync did not finish.";
-  return source.last_error ?? connection?.last_error ?? "The last attempt did not finish.";
+  const stored = source.last_error ?? connection?.last_error;
+  return stored ? neutralCopy(stored) : "The last attempt did not finish.";
 }
 
 // The zone a source's weekends are judged in: its own schedule's zone, else the company's.

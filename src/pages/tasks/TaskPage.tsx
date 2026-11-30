@@ -238,7 +238,7 @@ export default function TaskPage() {
           <dl className="space-y-3">
             <Detail label="Assignee">{assigneeName ?? "Unassigned"}</Detail>
             {/* A creator missing from the company's directory is a Rococo admin who stepped in to assign it. */}
-            <Detail label="Assigned by">{task.created_by ? nameFromDirectory(names, task.created_by, "Hub admin") : "Not recorded"}</Detail>
+            <Detail label="Assigned by">{task.created_by ? nameFromDirectory(names, task.created_by, "Hub administrator") : "Not recorded"}</Detail>
             <Detail label="Due">
               {task.due_date ? formatDate(task.due_date) : "No due date"}
               {overdue ? <Badge tone="danger">Overdue</Badge> : null}

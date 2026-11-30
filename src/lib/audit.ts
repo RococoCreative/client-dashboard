@@ -18,7 +18,7 @@ import {
 import { CONNECTORS } from "./connectors.ts";
 import { LINK_GROUP_LABELS } from "./links.ts";
 import { MODULE_LABELS } from "./modules.ts";
-import { THEMES, THEME_KEYS } from "./theme.ts";
+import { THEME_KEYS, clientThemeLabel } from "./theme.ts";
 
 // Each capability's short name for the change log, where a sentence like "Permission for Pay added"
 // has to read well. The Permissions page uses the longer CAPABILITY_LABELS.
@@ -159,7 +159,7 @@ const COLUMNS: Record<string, Record<string, Column>> = {
     modules: { label: "modules", kind: { labels: MODULE_LABELS } },
     slug: { label: "short name", kind: "text" },
     // By the theme's label, never its key: a key such as rococo is data, not words for a company.
-    theme_key: { label: "theme", kind: { labels: Object.fromEntries(THEME_KEYS.map((k) => [k, THEMES[k].label])) } },
+    theme_key: { label: "theme", kind: { labels: Object.fromEntries(THEME_KEYS.map((k) => [k, clientThemeLabel(k)])) } },
     name: { label: "name", kind: "text" },
     time_zone: { label: "time zone", kind: "text" },
     wins_home_days: { label: "days a win stays on Home", kind: "text" },

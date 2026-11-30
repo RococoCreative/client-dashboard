@@ -134,11 +134,12 @@ export async function listAllProfiles(): Promise<Profile[]> {
 export type ProfilePatch = RealProfilePatch;
 
 // Test helper, not a service function: the database writes a profile's Rococo flag only from the
-// Rococo admin list's sync (0051), so a test that needs a flagged person sets it here.
-export function setMockRococoFlag(id: string, value: boolean): void {
+// Rococo admin list's sync (0051), so a test that needs a flagged person sets it here, with the
+// address they sign in with when the test needs a real-shaped one.
+export function setMockRococoFlag(id: string, value: boolean, email?: string): void {
   const index = profiles.findIndex((p) => p.id === id);
   if (index === -1) throw new Error("Profile not found.");
-  profiles[index] = { ...profiles[index], is_rococo_admin: value };
+  profiles[index] = { ...profiles[index], is_rococo_admin: value, ...(email === undefined ? {} : { email }) };
 }
 
 // The Rococo admin list's sync, for mocks/rococoAdmins.ts: the profile at an added address is

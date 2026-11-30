@@ -5,7 +5,7 @@ export const FALLBACK_MESSAGE = "Something went wrong. Try again.";
 // friendly sentence for the UI. Services throw, callers message; this is the message.
 export function errorMessage(err: unknown, fallback = FALLBACK_MESSAGE): string {
   if (!err) return fallback;
-  if (typeof err === "string") return err;
+  if (typeof err === "string") return neutralCopy(err);
   const code = codeOf(err);
   if (err instanceof Error && err.message) return friendly(err.message, code, fallback);
   if (typeof err === "object" && "message" in err) {
@@ -69,13 +69,15 @@ function friendly(message: string, code: string, fallback: string): string {
     return "Some of that will not save as entered. Check the values and try again.";
   }
   if (isRaw(message, code)) return fallback;
-  return neutral(message);
+  return neutralCopy(message);
 }
 
 // A refusal the database or an Edge Function wrote that names Rococo, reworded for the company's
 // own people: a client screen never names Rococo, and a line that points somewhere for help says
 // "your hub administrator". The sentences stay as written in the migrations (append-only); this is
 // where the app reads them. Anything Rococo-only (the Rococo admin list) never reaches a client.
+// Text stored by an earlier run (a sync run's error, a connection's last error) or sent back in an
+// answer rather than thrown goes through the same pass, through neutralCopy.
 const NEUTRAL: ReadonlyArray<readonly [RegExp, string]> = [
   [/\ban owner or Rococo\b/g, "an owner"],
   [/^A Rococo admin's profile can only be changed by Rococo\.$/, "Only your hub administrator can change this person's profile."],
@@ -84,9 +86,11 @@ const NEUTRAL: ReadonlyArray<readonly [RegExp, string]> = [
   [/^An @rocococreative\.io address belongs to Rococo staff, so it cannot be (.*)$/, "That address cannot be $1"],
   [/\bAsk Rococo Creative\b/g, "Ask your hub administrator"],
   [/\bA Rococo admin can\b/g, "Your hub administrator can"],
+  [/^The GSR format is changed by Rococo in the database\.$/, "The GSR format is changed by your hub administrator."],
+  [/^Rococo admins are added and removed on the Permissions page\.$/, "Hub administrators are managed by your hub administrator."],
 ];
 
-function neutral(message: string): string {
+export function neutralCopy(message: string): string {
   return NEUTRAL.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), message);
 }
 

@@ -2,12 +2,14 @@
 // through the real app as each company's own people (owner, admin, manager, employee: whoever the
 // sample company has) and walks the screens they reach, with the sample data set up for the two
 // cases that used to say Rococo: a Rococo admin placed on the company's roster, and a GSR and a
-// review marked done or signed off by a Rococo admin who is not on it. On every screen the page's
-// text, every aria-label and every title must not contain "rococo" in any case, with nothing
-// excluded. The person placed on the roster keeps the sample address they already had: the owner
-// allows a Rococo admin's own address to show, and leaving it neutral is what lets this guard
-// exclude nothing. A screen someone may not open redirects, and the screen it lands on is checked.
-import { act, render, waitFor } from "@testing-library/react";
+// review marked done or signed off by a Rococo admin who is not on it, plus text stored by an
+// earlier run (a connection's last error, a source's last error, a sync run's message) still in the
+// old wording. On every screen the page's text, every aria-label and every title must not contain
+// "rococo" in any case. The one thing taken out first is the exact address of each Rococo admin on
+// the company's roster: the owner allows their own address to show there, as anyone's does. A screen
+// someone may not open redirects, and the screen it lands on is checked.
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../services/supabase.ts", () => import("../test/mocks/supabase.ts"));
@@ -47,6 +49,9 @@ vi.mock("../services/wins.ts", () => import("../test/mocks/wins.ts"));
 
 import App from "../App.tsx";
 import { ensureReview, updateReview } from "../services/gsr.ts";
+import * as connectionsService from "../services/connections.ts";
+import * as syncService from "../services/sync.ts";
+import { listCompanyProfiles } from "../services/profiles.ts";
 import { setMockCapabilities } from "../test/mocks/capabilities.ts";
 import { seedMockGsr, setMockGsrMode } from "../test/mocks/gsrOnDemand.ts";
 import { setMockRococoFlag } from "../test/mocks/profiles.ts";
@@ -58,21 +63,59 @@ const PERSONAS: Persona[] = ["owner", "admin", "manager", "employee"];
 // The Rococo admin with no company: on no roster and in no directory.
 const OUTSIDE_ROCOCO_ID = makeHub("rococo", null).profile.id;
 const RULE = /rococo/i;
+// The placed Rococo admin's own address, real-shaped.
+const PLACED_EMAIL = "placed@rocococreative.io";
+// What a connection, a source and a sync run stored before the reworded messages shipped.
+const OLD_STORED = "Google Sheets is not set up yet. Ask Rococo Creative to add the app keys.";
+const NEW_STORED = "Google Sheets is not set up yet. Ask your hub administrator to add the app keys.";
 
-// Everything on screen that says Rococo: the text, every aria-label and title, the tab's title.
-function leaks(): string[] {
+// The text with each allowed address taken out, exactly as written, in any case.
+function without(text: string, allowed: readonly string[]): string {
+  return allowed.reduce((rest, email) => rest.replace(new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), ""), text);
+}
+
+// Everything on screen that says Rococo: the text, every aria-label and title, the tab's title,
+// once the roster's own Rococo admin addresses are taken out.
+function leaks(allowed: readonly string[]): string[] {
   const found: string[] = [];
-  const text = document.body.textContent ?? "";
+  const text = without(document.body.textContent ?? "", allowed);
   const at = text.search(RULE);
   if (at >= 0) found.push(`text: "${text.slice(Math.max(0, at - 60), at + 60)}"`);
   for (const el of document.body.querySelectorAll("[aria-label], [title]")) {
     for (const name of ["aria-label", "title"]) {
       const value = el.getAttribute(name);
-      if (value && RULE.test(value)) found.push(`${name}: "${value}"`);
+      if (value && RULE.test(without(value, allowed))) found.push(`${name}: "${value}"`);
     }
   }
   if (RULE.test(document.title)) found.push(`document title: "${document.title}"`);
   return found;
+}
+
+// The exact addresses of the Rococo admins on a company's roster: the only Rococo text allowed.
+async function rosterRococoEmails(companyId: string): Promise<string[]> {
+  return (await listCompanyProfiles(companyId)).filter((p) => p.is_rococo_admin).map((p) => p.email);
+}
+
+// Text stored by an earlier run in the old wording: GoHighLevel's connection in error, every
+// source's last error, and every failed run's message. Read through the mocks, rewritten on the way.
+function storedOldWording() {
+  const listConnections = connectionsService.listConnections;
+  const connections = vi.spyOn(connectionsService, "listConnections").mockImplementation(async (companyId) =>
+    (await listConnections(companyId)).map((r) => (r.provider === "gohighlevel" ? { ...r, status: "error" as const, last_error: OLD_STORED } : r)),
+  );
+  const listSources = syncService.listSyncSources;
+  const sources = vi.spyOn(syncService, "listSyncSources").mockImplementation(async (companyId) =>
+    (await listSources(companyId)).map((s) => (s.last_error ? { ...s, last_error: OLD_STORED } : s)),
+  );
+  const listRuns = syncService.listSyncRuns;
+  const runs = vi.spyOn(syncService, "listSyncRuns").mockImplementation(async (sourceId, limit) =>
+    (await listRuns(sourceId, limit)).map((r) => (r.status === "failed" ? { ...r, error_detail: [{ code: "not_set_up", message: OLD_STORED, row: null, field: null }] } : r)),
+  );
+  onTestFinished(() => {
+    connections.mockRestore();
+    sources.mockRestore();
+    runs.mockRestore();
+  });
 }
 
 // Done loading: no skeleton, loading spinner or busy region left on the page. A sync that is
@@ -103,15 +146,16 @@ async function signedOffBy(bundle: CompanyBundle, review: Review, reviewerId: st
 }
 
 // The sample company set up for the guard, and the screens to walk in it.
-async function scene(bundle: CompanyBundle, onDemand: boolean): Promise<string[]> {
+async function scene(bundle: CompanyBundle, onDemand: boolean): Promise<{ paths: string[]; placedId: string }> {
   const { company } = bundle;
   const personaIds = new Set(PERSONAS.map((p) => makeHub(p, company).profile.id));
   const subject = makeHub("employee", company).profile;
   const owner = makeHub("owner", company).profile;
   // A Rococo admin placed on the roster: someone no persona is.
   const placed = bundle.profiles.filter((p) => p.is_active && !personaIds.has(p.id)).at(-1)!;
-  setMockRococoFlag(placed.id, true);
-  onTestFinished(() => setMockRococoFlag(placed.id, false));
+  setMockRococoFlag(placed.id, true, PLACED_EMAIL);
+  onTestFinished(() => setMockRococoFlag(placed.id, false, placed.email));
+  storedOldWording();
   // The company's own Activity tab, open to its admins.
   setMockCapabilities(company.id, { audit_log: "admin" });
   setActingPerson(makeHub("admin", company).profile);
@@ -140,8 +184,10 @@ async function scene(bundle: CompanyBundle, onDemand: boolean): Promise<string[]
     }
   }
 
+  // A data source with a failed run, where the company has data sources.
+  const failed = (await syncService.listSyncSources(company.id)).find((s) => s.last_status === "failed");
   setActingPerson(null);
-  return [
+  const paths = [
     "/",
     "/people",
     `/people/${placed.id}`,
@@ -161,10 +207,12 @@ async function scene(bundle: CompanyBundle, onDemand: boolean): Promise<string[]
     "/scorecards",
     "/settings/company",
     "/settings/connections",
+    ...(failed ? [`/settings/connections/sources/${failed.id}`] : []),
     "/settings/activity",
     "/tasks",
     "/resources/sops",
   ];
+  return { paths, placedId: placed.id };
 }
 
 const CASES: Array<{ bundle: CompanyBundle; onDemand: boolean }> = [
@@ -183,7 +231,9 @@ describe("no client screen names Rococo", () => {
       if (seen.has(id)) continue;
       seen.add(id);
       it(`for the ${persona} at ${bundle.company.name}`, async () => {
-        const paths = await scene(bundle, onDemand);
+        const { paths, placedId } = await scene(bundle, onDemand);
+        const allowed = await rosterRococoEmails(bundle.company.id);
+        expect(allowed).toEqual([PLACED_EMAIL]);
         window.history.pushState({}, "", `/?persona=${persona}&company=${bundle.company.slug}`);
         render(<App />);
         await waitFor(() => expect(document.body.querySelector("nav")).not.toBeNull(), { timeout: 4000 });
@@ -191,10 +241,49 @@ describe("no client screen names Rococo", () => {
         const found: string[] = [];
         for (const path of paths) {
           await visit(path);
-          for (const leak of leaks()) found.push(`${path} -> ${window.location.pathname}: ${leak}`);
+          for (const leak of leaks(allowed)) found.push(`${path} -> ${window.location.pathname}: ${leak}`);
+          // The owner's own address shows on their page, for anyone who may open it.
+          if (path === `/people/${placedId}` && window.location.pathname === path) {
+            expect(document.body.textContent).toContain(PLACED_EMAIL);
+          }
         }
         expect(found).toEqual([]);
       }, 60000);
     }
   }
+});
+
+// Text stored or answered in the old wording reads neutral where it shows: a connection's card and
+// panel, a source's line and its recent runs, and a Sync now that answered with a failed message.
+describe("stored and answered text reads neutral", () => {
+  it("on Kingdom's connections and data sources, for its admin", async () => {
+    storedOldWording();
+    const source = (await syncService.listSyncSources(KINGDOM.company.id)).find((s) => s.last_status === "failed")!;
+    window.history.pushState({}, "", `/settings/connections/sources/${source.id}?persona=admin&company=kingdom`);
+    render(<App />);
+    const ghl = (await screen.findByRole("button", { name: "Manage GoHighLevel" })).closest("li, article, div[class*='rounded']") as HTMLElement;
+    await settled();
+    expect(within(ghl).getByText(NEW_STORED)).toBeInTheDocument();
+    // The failed run, under Recent runs.
+    const runs = screen.getAllByText(NEW_STORED).filter((el) => el.closest("li")?.textContent?.includes("Failed"));
+    expect(runs.length).toBeGreaterThanOrEqual(1);
+    expect(leaks([])).toEqual([]);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Manage GoHighLevel" }));
+    const panel = await screen.findByRole("dialog", { name: "GoHighLevel" });
+    expect(within(panel).getByText(NEW_STORED)).toBeInTheDocument();
+    expect(leaks([])).toEqual([]);
+    await user.keyboard("{Escape}");
+
+    const before = screen.getAllByText(NEW_STORED).length;
+    const request = vi.spyOn(syncService, "requestSync").mockResolvedValue({ status: "failed", message: OLD_STORED, rows_applied: 0 });
+    onTestFinished(() => request.mockRestore());
+    await user.click(await screen.findByRole("button", { name: `Sync ${source.name} now` }));
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    await settled();
+    expect(leaks([])).toEqual([]);
+    // The answer's own message, as a notice, beside the lines already there.
+    await waitFor(() => expect(screen.getAllByText(NEW_STORED).length).toBeGreaterThan(before));
+  }, 30000);
 });

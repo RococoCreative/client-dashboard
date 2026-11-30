@@ -309,7 +309,7 @@ describe("the person with nobody above them", () => {
     // Alex runs RBA: nobody in the company leads them.
     const gsr = seed(RBA.company, alex.id);
     renderGsr(gsr, makeHub("admin", rbaOnDemand));
-    expect(await screen.findByText("Your hub administrator marks this GSR done, as nobody in the company is above you.")).toBeInTheDocument();
+    expect(await screen.findByText("Your hub administrator marks this GSR done.")).toBeInTheDocument();
     expect(screen.queryByText("Your manager marks this GSR done.")).not.toBeInTheDocument();
   });
 

@@ -4,6 +4,7 @@
 // There are no thresholds of its own: each item is a plain fact about a row, and staleness is the
 // source's own threshold, read through syncState.
 import { CONNECTION_PROVIDER_LABELS, type CompanyConnection, type MarketingCampaign, type Profile, type ReviewCycle, type SyncSource } from "../types/database.ts";
+import { neutralCopy } from "./errors.ts";
 import { formatDate, formatDateTime } from "./format.ts";
 import { cyclePath, cycleSettled } from "./gsr/cycles.ts";
 import { hasAccount } from "./people.ts";
@@ -76,7 +77,7 @@ function brokenConnections(connections: CompanyConnection[]): AttentionItem[] {
     .map((connection) => ({
       kind: "connection_error",
       title: `${CONNECTION_PROVIDER_LABELS[connection.provider]} needs reconnecting`,
-      detail: connection.last_error || "The connection reported an error. Reconnect it in Settings, Connections.",
+      detail: connection.last_error ? neutralCopy(connection.last_error) : "The connection reported an error. Reconnect it in Settings, Connections.",
       to: "/settings/connections",
       severity: "danger",
     }));

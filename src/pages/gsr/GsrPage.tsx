@@ -261,7 +261,7 @@ export default function GsrPage() {
             )
           ) : isOwn && open ? (
             <p className="max-w-xs text-[12.5px] leading-snug text-ink-3">
-              {closer === "Your manager" ? "Your manager marks this GSR done." : `${closer} marks this GSR done, as nobody in the company is above you.`}
+              {`${closer} marks this GSR done.`}
             </p>
           ) : null
         }
