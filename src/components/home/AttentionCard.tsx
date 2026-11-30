@@ -12,9 +12,9 @@ import { tapTargetClass } from "../ui/tap.ts";
 import { useHub } from "../../context/HubContext.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { attentionItems } from "../../lib/attention.ts";
-import { todayIso } from "../../lib/format.ts";
 import { hasModule } from "../../lib/modules.ts";
 import { isDivisionLimited } from "../../lib/people.ts";
+import { companyToday } from "../../lib/wins.ts";
 import { listConnections } from "../../services/connections.ts";
 import { listCycles } from "../../services/gsr.ts";
 import { listCampaigns } from "../../services/marketing.ts";
@@ -35,7 +35,8 @@ export default function AttentionCard({ company }: { company: Company }) {
       listConnections(companyId),
       withSources ? listSyncSources(companyId) : Promise.resolve(undefined),
     ]);
-    const items = attentionItems({ people, cycles, campaigns, connections, sources, now: new Date(), today: todayIso(), companyTimeZone: company.time_zone });
+    const now = new Date();
+    const items = attentionItems({ people, cycles, campaigns, connections, sources, now, today: companyToday(company.time_zone, now), companyTimeZone: company.time_zone });
     return limited ? items.map((item) => (item.kind === "not_signed_in" ? { ...item, title: `${item.title}, in your divisions` } : item)) : items;
   }, [companyId, withSources, limited]);
 

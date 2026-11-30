@@ -169,7 +169,8 @@ describe("one GSR's page", () => {
   it("does not let an admin mark their own GSR done", async () => {
     const gsr = seed(alex.id);
     renderGsr(gsr, admin);
-    expect(await screen.findByText("Your manager marks this GSR done.")).toBeInTheDocument();
+    // Alex runs RBA with nobody above them, so it is Rococo who marks theirs done.
+    expect(await screen.findByText("Rococo marks this GSR done, as nobody in the company is above you.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark done" })).not.toBeInTheDocument();
   });
 

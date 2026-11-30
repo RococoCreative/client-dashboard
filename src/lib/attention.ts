@@ -5,7 +5,7 @@
 // source's own threshold, read through syncState.
 import { CONNECTION_PROVIDER_LABELS, type CompanyConnection, type MarketingCampaign, type Profile, type ReviewCycle, type SyncSource } from "../types/database.ts";
 import { formatDate, formatDateTime } from "./format.ts";
-import { cyclePath } from "./gsr/cycles.ts";
+import { cyclePath, cycleSettled } from "./gsr/cycles.ts";
 import { hasAccount } from "./people.ts";
 import { failureDetail, syncState } from "./sync/state.ts";
 
@@ -24,7 +24,7 @@ export interface AttentionInput {
   cycles: ReviewCycle[];
   campaigns: MarketingCampaign[];
   connections: CompanyConnection[];
-  today: string; // YYYY-MM-DD
+  today: string; // the company's date, YYYY-MM-DD (companyToday), never the device's
   sources?: SyncSource[];
   now?: Date;
   companyTimeZone: string; // weekends for a source with no schedule of its own are judged here
@@ -44,9 +44,11 @@ function notSignedIn(people: Profile[]): AttentionItem[] {
   ];
 }
 
+// An open cycle whose period is over by the company's date (cycleSettled, the rule the cycle card
+// reads), so the two agree at midnight wherever the viewer is.
 function overdueCycles(cycles: ReviewCycle[], today: string): AttentionItem[] {
   return cycles
-    .filter((cycle) => cycle.status === "open" && cycle.period_end < today)
+    .filter((cycle) => cycle.status === "open" && cycleSettled(cycle, today))
     .map((cycle) => ({
       kind: "cycle_overdue",
       title: `${cycle.name} is still open`,

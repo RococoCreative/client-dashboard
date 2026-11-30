@@ -60,7 +60,7 @@ import { tapTargetClass } from "../../components/ui/tap.ts";
 import { PREVIOUS_STATUS_TONE, REVIEW_STATUS_TONE } from "../../components/status.ts";
 import { useHub } from "../../context/HubContext.tsx";
 import { hasModule } from "../../lib/modules.ts";
-import { ledBy } from "../../lib/people.ts";
+import { ledBy, signedOffBy } from "../../lib/people.ts";
 import { companyToday } from "../../lib/wins.ts";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { assertInCompany } from "../../lib/tenancy.ts";
@@ -90,20 +90,10 @@ import {
   type GsrCriterion,
   type GsrPillar,
   type PreviousStatus,
-  type Profile,
   type ReviewCycle,
   type ReviewScore,
   type TaskWithSteps,
 } from "../../types/database.ts";
-
-// Who signed off a review when the company directory does not list them. Rococo only when the page
-// knows it: the viewer is that Rococo admin, or the reviewer is on the list the viewer reads and is
-// Rococo staff. Otherwise the neutral line, since an admin who has since left the company reads the
-// same way and must not be credited to Rococo.
-function reviewerFallback(reviewerId: string, viewer: Pick<Profile, "id" | "is_rococo_admin">, people: ReadonlyArray<Pick<Profile, "id" | "is_rococo_admin">>): string {
-  const known = reviewerId === viewer.id ? viewer : people.find((p) => p.id === reviewerId);
-  return known?.is_rococo_admin ? "Rococo" : "someone no longer listed";
-}
 
 // Table headers must stay table-cells: the shared label class sets display:block.
 const miniThClass = `pb-2 ${eyebrowLabelClass}`;
@@ -351,7 +341,7 @@ export default function ReviewPage({ reviewId: reviewIdProp, embedded = false }:
   // know is Rococo only when the page can tell (the viewer is that Rococo admin, or the person is on
   // the list the viewer reads); anyone else, such as an admin since moved to another company, reads
   // neutrally rather than being credited to the wrong party.
-  const reviewerName = review.reviewer_id ? (names.get(review.reviewer_id) ?? reviewerFallback(review.reviewer_id, profile, people)) : null;
+  const reviewerName = signedOffBy(review.reviewer_id, names, profile, people);
   const isOwn = review.employee_id === profile.id;
   // The viewer leads the person: their manager, or anyone up the chain above them (lib/people.ts,
   // the same rule as private.led_person_ids). An admin's powers already cover everything a leader

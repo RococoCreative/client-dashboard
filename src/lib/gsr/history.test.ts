@@ -1,7 +1,8 @@
 // Pins how a person's review history is ordered and which review carries the score of
-// record: open reviews and locked months never do.
+// record: open reviews and locked months never do. And the GSR score of record a person's profile
+// reads beside it: the newest locked month or GSR on demand marked done.
 import { describe, expect, it } from "vitest";
-import { NO_GSR_PILLAR, latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "./history.ts";
+import { NO_GSR_PILLAR, latestGsrScore, latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "./history.ts";
 import type { GsrPillar, Review, ReviewCycle, ReviewScore } from "../../types/database.ts";
 
 const cycle = (id: string, start: string, end: string, cadence = "monthly"): ReviewCycle =>
@@ -139,5 +140,46 @@ describe("the GSR line a signed-off review keeps", () => {
     const older = review("r-q3", "Q3 2026", "complete", "2026-09-30T17:00:00Z");
     expect(signedOffGsrLine(older, [score("r-q3")], all)).toBeNull();
     expect(signedOffGsrLine(older, [score("r-q3")], pillars)).toBe(NO_GSR_PILLAR);
+  });
+});
+
+describe("the latest GSR score of record", () => {
+  const august = cycle("August 2026", "2026-08-01", "2026-08-31");
+  const september = cycle("September 2026", "2026-09-01", "2026-09-30");
+  const quarter = cycle("Q3 2026", "2026-07-01", "2026-09-30", "quarterly");
+  const cycles = [august, september, quarter];
+  const month = (id: string, cycleId: string, status: string, gsrScore: number | null): Review =>
+    ({ ...review(id, cycleId, status), gsr_score: gsrScore, started_on: null, done_on: null }) as Review;
+  const onDemand = (id: string, startedOn: string, doneOn: string | null, gsrScore: number | null): Review =>
+    ({ id, cycle_id: null, status: doneOn ? "complete" : "in_progress", gsr_score: gsrScore, started_on: startedOn, done_on: doneOn, completed_at: null }) as Review;
+
+  it("reads a locked month, labelled by its month and dated by its period end", () => {
+    expect(latestGsrScore([month("r-aug", "August 2026", "complete", 80)], cycles)).toEqual({ score: 80, reviewId: "r-aug", label: "August 2026 GSR", on: "2026-08-31" });
+  });
+
+  it("reads a GSR on demand marked done, labelled by the day it began and dated by the day it was done", () => {
+    expect(latestGsrScore([onDemand("g-1", "2026-09-08", "2026-09-10", 70)], cycles)).toEqual({ score: 70, reviewId: "g-1", label: "GSR · Sep 8, 2026", on: "2026-09-10" });
+  });
+
+  it("takes the newest of them, by the day each counts on", () => {
+    const rows = [month("r-aug", "August 2026", "complete", 80), onDemand("g-1", "2026-09-08", "2026-09-10", 70), onDemand("g-0", "2026-08-20", "2026-09-02", 90)];
+    expect(latestGsrScore(rows, cycles)?.reviewId).toBe("g-1");
+    expect(latestGsrScore(rows.slice(0, 1).concat(rows[2]), cycles)?.reviewId).toBe("g-0");
+  });
+
+  it("never reads an open month, a month complete with no score, an open GSR or a scored review", () => {
+    const rows = [
+      month("r-sep", "September 2026", "in_progress", null),
+      month("r-aug", "August 2026", "complete", null),
+      onDemand("g-open", "2026-09-14", null, null),
+      // A quarter is a scored review, whatever its row carries: its number is the review score.
+      month("r-q3", "Q3 2026", "complete", 90),
+    ];
+    expect(latestGsrScore(rows, cycles)).toBeNull();
+    expect(latestGsrScore([], cycles)).toBeNull();
+  });
+
+  it("does not read a month whose cycle it cannot see", () => {
+    expect(latestGsrScore([month("r-x", "July 2026", "complete", 75)], cycles)).toBeNull();
   });
 });

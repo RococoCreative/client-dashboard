@@ -298,7 +298,11 @@ export default function CyclePage() {
   // never disagree about who is in this cycle.
   const complete = rows.filter((r) => r.review?.status === "complete").length;
   const teamAverage = averageScore(rows.map((r) => r.result?.overall ?? null));
+  // Who has no review row yet: the ones Start all starts.
   const missing = rows.filter((r) => !r.review);
+  // Who reads "Not started" in the table: no review row, or one not started yet. The hint counts
+  // these, so the number above and the badges below agree.
+  const notStarted = rows.filter((r) => (r.review?.status ?? "not_started") === "not_started");
   const notComplete = rows.length - complete;
 
   async function openReview(personId: string) {
@@ -428,7 +432,7 @@ export default function CyclePage() {
         <Stat
           label={gsr ? "GSRs complete" : "Reviews complete"}
           value={`${complete}/${team.length}`}
-          hint={missing.length > 0 ? `${missing.length} not started` : gsr ? "Everyone has a GSR" : "Everyone has a review"}
+          hint={notStarted.length > 0 ? `${notStarted.length} not started` : gsr ? "Everyone has a GSR" : "Everyone has a review"}
         />
         {columns.pillarScores ? (
           <Stat label="Team score" value={<span className={bandClass(teamAverage)}>{teamAverage ?? "-"}</span>} hint="Average of scored reviews" />

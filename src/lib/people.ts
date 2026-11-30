@@ -145,6 +145,15 @@ export function directReports<T extends Pick<Profile, "id" | "reports_to" | "rol
   return ledBy(viewer, people).filter((p) => p.reports_to === viewer.id && p.id !== viewer.id && p.is_active);
 }
 
+// Whether anyone else in the list leads a person, as ledBy reads each of them: their manager up the
+// chain, an admin ranked above them or who sees every division, an owner. Rococo staff and people
+// no longer active are not counted. Someone with nobody (an owner alone at the top, often) has their
+// GSRs on demand marked done by Rococo, since nobody marks their own (0047). Only as complete as the
+// list: ask it of a viewer who sees the whole company.
+export function leaderAbove<T extends Pick<Profile, "id" | "reports_to" | "role" | "is_active" | "is_rococo_admin" | "view_all_divisions" | "view_division_ids">>(person: Pick<Profile, "id">, people: readonly T[]): boolean {
+  return people.some((p) => p.id !== person.id && p.is_active && !p.is_rococo_admin && ledBy(p, people).some((led) => led.id === person.id));
+}
+
 // The company's divisions a person works in, in the company's order. Ids that are not one of the
 // company's divisions (one just deleted, say) are left out.
 function placedIn<D extends Pick<CompanyDivision, "id">>(divisionIds: readonly string[], divisions: readonly D[]): D[] {
@@ -178,6 +187,26 @@ export function nameFromDirectory(
   const entry = directory.get(id);
   if (!entry) return fallback;
   return entry.full_name?.trim() || "Unnamed";
+}
+
+// Who signed off a review or marked a GSR done, the one wording for every screen that says so (the
+// review page, a GSR's page and the GSR lists): Rococo when the viewer knows it was a Rococo admin
+// (the viewer is that admin, or reads them flagged among the people they see), else their name from
+// the company directory, else the neutral line. Rococo only when it is known: someone who has since
+// left the company is not in the directory either and must not be credited to Rococo. A Rococo
+// admin with no company is in no company's directory and in no profile a company member reads, so
+// to anyone but Rococo they read neutrally. Null when nobody is stamped (a GSR carried over from a
+// past month may have no reviewer).
+export function signedOffBy(
+  reviewerId: string | null | undefined,
+  names: ReadonlyMap<string, string>,
+  viewer: Pick<Profile, "id" | "is_rococo_admin">,
+  people: ReadonlyArray<Pick<Profile, "id" | "is_rococo_admin">>,
+): string | null {
+  if (!reviewerId) return null;
+  const known = reviewerId === viewer.id ? viewer : people.find((p) => p.id === reviewerId);
+  if (known?.is_rococo_admin) return "Rococo";
+  return names.get(reviewerId) ?? "someone no longer listed";
 }
 
 // The directory keyed by person, for nameFromDirectory.

@@ -26,7 +26,7 @@ export interface CompareRow {
   people: number;
   // Their optimization results for the month. People with no entry are not counted.
   optimization: ResultSummary;
-  // The month's reviews in the group, or null when no month is open for it.
+  // The month's reviews in the group, or null when no month is open for it or its reviews are not in.
   reviews: { complete: number; total: number } | null;
   // Only for a company on demand: how many GSRs the group's people marked done in the month, or
   // null while they load.
@@ -77,7 +77,9 @@ export function divisionCompareRows(input: {
   entries: readonly MetricEntry[];
   month: string;
   cycle: ReviewCycle | null;
-  reviews: readonly Review[];
+  // The month's reviews, or null while they load or when they could not be read: the count then
+  // reads "-" rather than none of them complete.
+  reviews: readonly Review[] | null;
   omissions: readonly CycleOmission[];
   // What the whole reads as. A viewer who sees only some divisions passes "In your divisions",
   // because the people they were given are not the whole company.
@@ -90,13 +92,13 @@ export function divisionCompareRows(input: {
   const row = (key: string, label: string): CompareRow => {
     const group = peopleInScope(people, key);
     const active = group.filter((p) => p.is_active);
-    const reviewList = [...reviews];
+    const reviewList = reviews ? [...reviews] : null;
     const base: CompareRow = {
       key,
       label,
       people: active.length,
       optimization: summarizeResults(active.map((p) => optimizationOf(p, metrics, entries, month))),
-      reviews: cycle ? cycleProgress(cycleRoster(group, reviewList, cycle.id, [...omissions]), reviewList, cycle.id) : null,
+      reviews: cycle && reviewList ? cycleProgress(cycleRoster(group, reviewList, cycle.id, [...omissions]), reviewList, cycle.id) : null,
     };
     if (gsrs === undefined) return base;
     if (gsrs === null) return { ...base, gsrsDone: null };

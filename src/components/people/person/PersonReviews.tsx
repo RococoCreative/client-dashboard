@@ -85,7 +85,9 @@ export default function PersonReviews({
       {ratingPillars.length > 0 ? (
         <Section
           eyebrow="Impact score"
-          title={profileScore.overall !== null && (profileScore.overall > 0 || impact.length > 0) ? String(profileScore.overall) : "Not rated yet"}
+          // Rated but with nothing to weigh (every rating pillar at 0) reads "-", as on the person's
+          // Home: there is no number, and "Not rated yet" would be untrue.
+          title={impact.length > 0 ? (profileScore.overall === null ? "-" : String(profileScore.overall)) : "Not rated yet"}
           description={
             baseline
               ? `${isAdmin ? "Set here" : "Set by an admin"} and trued up before each review; frozen into the review at sign-off. Compared with ${baseline.cycle?.name ?? "the last review"}.`
