@@ -53,6 +53,7 @@ vi.mock("../services/tasks.ts", () => import("../test/mocks/tasks.ts"));
 vi.mock("../services/capabilities.ts", () => import("../test/mocks/capabilities.ts"));
 
 import { renderWithHub } from "../test/renderWithHub.tsx";
+import { setActingPerson } from "../test/actingPerson.ts";
 import { createCycle, createPillar, deleteCycle, deletePillar, ensureReview, updateReview } from "../services/gsr.ts";
 import { createEmployeeFinancial, deleteEmployeeFinancial } from "../services/employees.ts";
 import { setMockRococoFlag } from "../test/mocks/profiles.ts";
@@ -151,6 +152,8 @@ describe("a signed-off review with nothing scored on it", () => {
       expect(within(bar).getByText("No month locked in")).toBeInTheDocument();
       expect(within(bar).queryByText("Not scored")).not.toBeInTheDocument();
     } finally {
+      // Only an admin reopens a review (0038, 0049); the render above left Robin acting.
+      setActingPerson(rbaAdmin.profile);
       await updateReview(review.id, { status: "in_progress", completed_at: null });
       await deletePillar(gsrPillar.id);
     }

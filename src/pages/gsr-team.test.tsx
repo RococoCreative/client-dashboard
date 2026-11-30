@@ -132,7 +132,10 @@ describe("a manager on a team member's month", () => {
 
   it("reads the month of someone outside their team, and goes back to that person", async () => {
     const review = await ensureReview(september.id, RBA.company.id, jamie.id);
-    renderWithHub(<ReviewPage />, harper, reviewAt(review.id));
+    // Jamie works in RBA South, outside Harper's chain; an owner gives Harper view access to RBA
+    // South, which is all that lets the database show her Jamie's month (0038).
+    const southView = { ...harper, profile: { ...harper.profile, view_division_ids: ["rba-division-south"] } };
+    renderWithHub(<ReviewPage />, southView, reviewAt(review.id));
     expect(await screen.findByText("Goals for this month")).toBeInTheDocument();
     expect(screen.queryByLabelText("Add a goal for this month")).not.toBeInTheDocument();
     // Seen through division access, not led: the back link still returns to the person.

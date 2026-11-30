@@ -7,6 +7,7 @@
 import type { CompanyBundle } from "./fixtures.ts";
 import type { Goal, GoalKind, GoalStatus, GsrCadence, Gsr, Profile } from "../types/database.ts";
 import { companyToday } from "../lib/wins.ts";
+import { scoreMonth } from "../lib/gsr/goals.ts";
 
 function addDays(day: string, days: number): string {
   const [y, m, d] = day.split("-").map(Number);
@@ -14,7 +15,9 @@ function addDays(day: string, days: number): string {
 }
 
 // One sample GSR: when it began, counted back from today, and, when it is done, when it was marked
-// done and its score.
+// done and the score it was marked done at. The score is never stored as written: its goals are set
+// so the shared month rules land on it, and the stored score is scoreMonth of those goals, the way
+// Mark done writes it.
 interface SampleGsr {
   startedAgo: number;
   done?: { ago: number; score: number };
@@ -45,6 +48,16 @@ const STORIES: Story[] = [
   // Quarterly, in progress.
   { cadence: "quarterly", gsrs: [{ startedAgo: 6, inProgress: true }] },
 ];
+
+// How many goals a GSR asks for when it is scored: a Monthly GSRs pillar's default.
+const REQUIRED = 2;
+
+// The completion of a GSR's two goals: the first done, the second wherever puts the GSR's score
+// where the sample says (two goals at 100 each make the cap of 200). An open one is partway.
+function progressOf(sample: SampleGsr, k: number): number {
+  if (!sample.done) return k === 0 ? 50 : 20;
+  return k === 0 ? 100 : Math.max(0, Math.min(100, sample.done.score * REQUIRED - 100));
+}
 
 const GOALS: Array<[GoalKind, string]> = [
   ["role", "Walk every active site once a week"],
@@ -97,7 +110,7 @@ export function applyOnDemandDemo(bundle: CompanyBundle): void {
         reviewer_id: doneOn ? closer(person) : null,
         completed_at: doneOn ? `${doneOn}T16:00:00.000Z` : null,
         pillar_snapshot: null,
-        gsr_score: sample.done?.score ?? null,
+        gsr_score: null,
         support_discussion: null,
         started_on: startedOn,
         done_on: doneOn,
@@ -106,11 +119,13 @@ export function applyOnDemandDemo(bundle: CompanyBundle): void {
       };
       bundle.gsrs.push(gsr);
 
-      // Two goals on each GSR that has been worked: complete on a done one, partway on an open one.
+      // Two goals on each GSR that has been worked: the first complete on a done one, both partway
+      // on an open one. A done GSR's score is what its goals add up to.
       if (gsr.status === "not_started") return;
+      const own: Goal[] = [];
       for (let k = 0; k < 2; k++) {
         const [kind, title] = GOALS[(i + n + k) % GOALS.length];
-        const progress = doneOn ? (k === 0 ? 100 : 60) : k === 0 ? 50 : 20;
+        const progress = progressOf(sample, k);
         const status: GoalStatus = progress === 100 ? "achieved" : doneOn ? "missed" : "in_progress";
         const goal: Goal = {
           id: `${id}-goal-${k}`,
@@ -135,8 +150,10 @@ export function applyOnDemandDemo(bundle: CompanyBundle): void {
           created_at: gsr.created_at,
           updated_at: gsr.updated_at,
         };
+        own.push(goal);
         bundle.goals.push(goal);
       }
+      if (doneOn) gsr.gsr_score = scoreMonth(own, REQUIRED);
     });
   });
 }

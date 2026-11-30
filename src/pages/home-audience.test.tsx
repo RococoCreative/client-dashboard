@@ -39,6 +39,7 @@ vi.mock("../services/tasks.ts", () => import("../test/mocks/tasks.ts"));
 vi.mock("../services/capabilities.ts", () => import("../test/mocks/capabilities.ts"));
 
 import { renderWithHub } from "../test/renderWithHub.tsx";
+import { setActingPerson } from "../test/actingPerson.ts";
 import { addBackToCycle, ensureReview, omitFromCycle, updateReview } from "../services/gsr.ts";
 import { updateProfile } from "../services/profiles.ts";
 import { createTask, deleteTask, listTasks } from "../services/tasks.ts";
@@ -87,6 +88,8 @@ describe("a manager's Home", () => {
     expect(await within(team).findByText("In progress")).toBeInTheDocument();
     first.unmount();
 
+    // Only an admin marks a month complete (0038, 0049); the render above left Harper acting.
+    setActingPerson(RBA.profiles[0]);
     await updateReview(review.id, { status: "complete", completed_at: new Date().toISOString() });
     renderWithHub(<DashboardPage />, harper);
     const again = sectionOf(await screen.findByRole("heading", { name: "Your team" }));
