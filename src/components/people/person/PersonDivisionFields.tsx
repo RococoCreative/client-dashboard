@@ -111,7 +111,7 @@ function ViewAccessFields({ person, divisions, onPatch }: { person: Profile; div
       <p className={helpClass}>
         Whose records {first} may open, apart from where they work. They always see the people who report to them and the people below those.{" "}
         {person.role === "admin" ? "As an admin they also see everyone not placed in a division." : "As a manager they see only employees in these divisions."}{" "}
-        A role change made by anyone but an owner or Rococo clears this.
+        A role change made by anyone but an owner clears this.
       </p>
     </fieldset>
   );
@@ -160,7 +160,7 @@ export default function DivisionFields({ person, me, divisions, onPatch }: { per
         <ViewAccessFields person={person} divisions={divisions} onPatch={onPatch} />
       ) : leadsPeople ? (
         <p className={helpClass}>
-          Can view {person.view_all_divisions ? "all divisions" : person.view_division_ids.length > 0 ? divisionLabel(person.view_division_ids, divisions) : "no divisions beyond their own team"}. Only an owner or Rococo can change that.
+          Can view {person.view_all_divisions ? "all divisions" : person.view_division_ids.length > 0 ? divisionLabel(person.view_division_ids, divisions) : "no divisions beyond their own team"}. Only an owner can change that.
         </p>
       ) : null}
       {setsAccess ? (
@@ -182,7 +182,7 @@ export default function DivisionFields({ person, me, divisions, onPatch }: { per
           </p>
         </div>
       ) : person.can_view_divisions ? (
-        <p className={helpClass}>Sees the division split on the dashboard. Only an owner or Rococo can change that.</p>
+        <p className={helpClass}>Sees the division split on the dashboard. Only an owner can change that.</p>
       ) : null}
     </div>
   );

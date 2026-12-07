@@ -9,6 +9,7 @@ import {
   pillarLeftOut,
   pillarScore,
   pillarsForReview,
+  roundScore,
   scoreBand,
   signedOffBarDetail,
   weightTotal,
@@ -148,10 +149,27 @@ describe("computeReviewScore", () => {
     expect(brand?.totalItems).toBe(5);
   });
 
-  it("handles a company with no pillars", () => {
+  it("has no overall for a company with no pillars", () => {
     const result = computeReviewScore([], []);
-    expect(result.overall).toBe(0);
+    expect(result.overall).toBeNull();
     expect(result.complete).toBe(false);
+  });
+
+  it("has no overall when no applied pillar carries weight, rather than a normalized zero", () => {
+    const weightless: PillarConfig[] = KLASIK.map((p) => ({ ...p, weight: 0 }));
+    const result = computeReviewScore(weightless, [{ pillar_id: "brand", rating: 4 }, { pillar_id: "deliv", target: 10, actual: 10 }]);
+    expect(result.weightTotal).toBe(0);
+    expect(result.overall).toBeNull();
+    // The pillars still say what they scored.
+    expect(result.pillars.find((p) => p.pillarId === "brand")?.score).toBe(80);
+  });
+
+  it("rounds the overall exactly on the half: ratings 10, 10, 2 and 1 of 10 average to 58", () => {
+    const tens: PillarConfig[] = [{ id: "r", name: "Rated", weight: 100, scoring_type: "rating", rating_scale_max: 10 }];
+    const rows = [10, 10, 2, 1].map((rating, i) => ({ pillar_id: "r", criterion_id: `c${i}`, rating }));
+    expect(computeReviewScore(tens, rows).overall).toBe(58);
+    const deliv: PillarConfig[] = [{ id: "d", name: "Deliverables", weight: 50, scoring_type: "deliverables", rating_scale_max: 5 }];
+    expect(computeReviewScore(deliv, [{ pillar_id: "d", target: 200, actual: 113 }]).overall).toBe(57);
   });
 });
 
@@ -159,6 +177,12 @@ describe("averageScore and scoreBand", () => {
   it("averages present scores and rounds", () => {
     expect(averageScore([80, null, 71, undefined])).toBe(76);
     expect(averageScore([null, undefined])).toBeNull();
+  });
+
+  it("averages exactly on the half", () => {
+    // 56.5 in exact arithmetic, a hair under it in floating point.
+    expect(averageScore([(113 / 200) * 100])).toBe(57);
+    expect(averageScore([(113 / 200) * 100, (113 / 200) * 100])).toBe(57);
   });
 
   it("bands on the original ring thresholds", () => {
@@ -206,6 +230,8 @@ describe("lineItemAchievement and lineItemPercent", () => {
     expect(lineItemPercent({ target: 20, actual: 25 })).toBe(100);
     // Two thirds rounds the way a screen shows it.
     expect(lineItemPercent({ target: 6, actual: 4 })).toBe(67);
+    // Exactly on the half: 113 of 200 is 56.5, which is 57.
+    expect(lineItemPercent({ target: 200, actual: 113 })).toBe(57);
   });
 
   it("leaves an item with no target or no actual unscored", () => {
@@ -218,7 +244,7 @@ describe("lineItemAchievement and lineItemPercent", () => {
   it("agrees with the pillar score for a pillar of one line item", () => {
     const gsr: PillarConfig = { id: "gsr", name: "Monthly GSRs", weight: 20, scoring_type: "gsr_goals", rating_scale_max: 5 };
     const item = { pillar_id: "gsr", target: 300, actual: 255 };
-    expect(lineItemPercent(item)).toBe(Math.round(pillarScore(gsr, [item]) as number));
+    expect(lineItemPercent(item)).toBe(roundScore(pillarScore(gsr, [item]) as number));
   });
 });
 
@@ -250,5 +276,18 @@ describe("signedOffBarDetail", () => {
     expect(signedOffBarDetail({ status: "complete" }, left)).toBe("No month locked in");
     expect(signedOffBarDetail({ status: "in_progress" }, left, "on_demand")).toBeUndefined();
     expect(signedOffBarDetail({ status: "complete" }, { scoringType: "gsr_goals", score: 80 }, "on_demand")).toBeUndefined();
+  });
+});
+
+describe("roundScore", () => {
+  it("rounds half up on the decimal value, not on its floating-point shadow", () => {
+    expect((113 / 200) * 100).toBe(56.49999999999999);
+    expect(roundScore((113 / 200) * 100)).toBe(57);
+    expect(roundScore(56.5)).toBe(57);
+    expect(roundScore(56.49)).toBe(56);
+    expect(roundScore(56.51)).toBe(57);
+    expect(roundScore(0)).toBe(0);
+    expect(roundScore(100)).toBe(100);
+    expect(roundScore((0.145) * 100)).toBe(15);
   });
 });

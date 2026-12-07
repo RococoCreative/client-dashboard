@@ -234,6 +234,11 @@ describe("attentionItems", () => {
     ]);
   });
 
+  it("words a connection's stored error for the company, never naming Rococo", () => {
+    const items = attentionItems(input({ connections: [connection({ provider: "gohighlevel", status: "error", last_error: "Connections are not set up yet. Ask Rococo Creative to finish the setup." })] }));
+    expect(items[0].detail).toBe("Connections are not set up yet. Ask your hub administrator to finish the setup.");
+  });
+
   it("puts danger first, then people, cycles and campaigns", () => {
     const items = attentionItems(
       input({

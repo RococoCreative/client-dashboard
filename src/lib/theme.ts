@@ -13,6 +13,9 @@ import type { ThemeKey } from "../types/database.ts";
 export interface ThemePreset {
   key: ThemeKey;
   label: string;
+  // The name a company's own people read (their Settings, their Activity tab), when it differs
+  // from the label Rococo's own pages use. A client screen never names Rococo.
+  clientLabel?: string;
   description: string;
   mode: "light" | "dark";
   accent: string;
@@ -22,7 +25,8 @@ export const THEMES: Record<ThemeKey, ThemePreset> = {
   rococo: {
     key: "rococo",
     label: "Rococo",
-    description: "Forest and sand on paper. The default, the login screen, and the Rococo view.",
+    clientLabel: "Forest",
+    description: "Forest and sand on paper. The default, and the sign-in screen's.",
     mode: "light",
     accent: "#39443C",
   },
@@ -50,6 +54,11 @@ export const THEMES: Record<ThemeKey, ThemePreset> = {
 };
 
 export const THEME_KEYS = Object.keys(THEMES) as ThemeKey[];
+
+// A theme by the name a company's own people read.
+export function clientThemeLabel(key: ThemeKey): string {
+  return THEMES[key].clientLabel ?? THEMES[key].label;
+}
 const DEFAULT_THEME: ThemeKey = "rococo";
 
 export function isThemeKey(value: unknown): value is ThemeKey {

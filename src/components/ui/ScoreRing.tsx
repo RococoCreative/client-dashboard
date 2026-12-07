@@ -1,6 +1,7 @@
 // The overall score as a ring, banded on the original impact-ring thresholds (80/60/40)
 // through the theme's semantic colors. Null renders an empty ring with a hyphen.
 import { bandClass } from "./bandClass.ts";
+import { roundScore } from "../../lib/gsr/scoring.ts";
 
 export default function ScoreRing({
   score,
@@ -47,7 +48,7 @@ export default function ScoreRing({
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
           <span className={`tnum font-medium ${color}`} style={{ fontSize: Math.round(size * 0.28) }}>
-            {score === null ? "-" : Math.round(score)}
+            {score === null ? "-" : roundScore(score)}
           </span>
         </div>
       </div>

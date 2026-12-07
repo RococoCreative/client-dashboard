@@ -4,6 +4,7 @@
 // scores its GSRs. The pillar weighting lives in scoring.ts; this only produces the month figures
 // a 'gsr_goals' pillar's line item carries, the way deliverables.ts does for its module.
 import { cycleSettled, monthsWithin } from "./cycles.ts";
+import { roundScore } from "./scoring.ts";
 import type { ActionStep, Goal, GoalKind, GoalStatus, Review } from "../../types/database.ts";
 
 // The order goals are read in, on every screen that lists them: role goals first, then
@@ -45,13 +46,17 @@ export function goalOutcome(goal: Pick<Goal, "progress" | "status">, settled: bo
 // yearly goal as never settled, so an unfinished 2026 goal stayed on the employee dashboard's
 // open list through 2027 and beyond while My Goals printed the same goal as a miss. Two screens,
 // one goal, opposite verdicts, which is why the rule lives here now.
+//
+// `today` is the company's date (companyToday(company.time_zone), YYYY-MM-DD), never the device
+// clock: a viewer an ocean away must not see a goal settle a day early or late.
 export function goalSettled(
   goal: Pick<Goal, "scope" | "year" | "cycle_id">,
   cycles: Array<{ id: string; status: string; period_end: string }>,
-  today = new Date(),
+  today: string,
 ): boolean {
   if (goal.scope === "bhag") return false;
-  if (goal.scope === "year") return (goal.year ?? today.getFullYear()) < today.getFullYear();
+  const thisYear = Number(today.slice(0, 4));
+  if (goal.scope === "year") return (goal.year ?? thisYear) < thisYear;
   const cycle = goal.cycle_id ? cycles.find((c) => c.id === goal.cycle_id) : undefined;
   return cycle ? cycleSettled(cycle, today) : false;
 }
@@ -161,7 +166,7 @@ export function monthTotal(goals: Array<Pick<Goal, "progress">>, required: numbe
 // in when they mark the month complete (reviews.gsr_score, 0023).
 export function scoreMonth(goals: Array<Pick<Goal, "progress">>, required: number): number {
   const { total, cap } = monthTotal(goals, required);
-  return cap === 0 ? 0 : Math.round((total / cap) * 100);
+  return cap === 0 ? 0 : roundScore((total / cap) * 100);
 }
 
 // What one locked-in month puts on the target of a Monthly GSRs pillar's line item: 100, so the
@@ -179,7 +184,9 @@ export interface GsrMonthsFigure<C> {
   // Every month in the period. `locked` is the score its GSR was locked in at, or null while the
   // month is still open to change; `live` is where it stands now, for reading, never for scoring.
   // `omitted` is a month an admin left the person out of (0034): shown, never counted.
-  months: Array<{ cycle: C; locked: number | null; live: number; omitted: boolean }>;
+  // `signedOff` is a month whose GSR is marked complete, scored or not: one signed off before the
+  // company scored its GSRs carries no score, and reads as signed off, never as still open.
+  months: Array<{ cycle: C; locked: number | null; live: number; omitted: boolean; signedOff: boolean }>;
   target: number;
   actual: number;
 }
@@ -205,7 +212,7 @@ export function scoreGsrMonths<C extends { id: string; cadence: string; period_s
     const omitted = omittedCycleIds.includes(cycle.id);
     const locked = !omitted && review?.status === "complete" && review.gsr_score !== null ? review.gsr_score : null;
     const live = scoreMonth(goals.filter((g) => g.scope === "cycle" && g.cycle_id === cycle.id), required);
-    return { cycle, locked, live, omitted };
+    return { cycle, locked, live, omitted, signedOff: monthFrozen(review) };
   });
   const counted = months.filter((m) => m.locked !== null);
   return { months, target: counted.length * LOCKED_MONTH_TARGET, actual: counted.reduce((sum, m) => sum + (m.locked ?? 0), 0) };

@@ -20,7 +20,7 @@ import { useAsync } from "../../hooks/useAsync.ts";
 import { disconnectConnection } from "../../services/connections.ts";
 import { listDirectory } from "../../services/directory.ts";
 import { cardView, stillListedLine, type CardView, type Connector } from "../../lib/connectors.ts";
-import { errorMessage } from "../../lib/errors.ts";
+import { errorMessage, neutralCopy } from "../../lib/errors.ts";
 import { displayName, formatDate } from "../../lib/format.ts";
 import { hasModule } from "../../lib/modules.ts";
 import type { Company, CompanyConnection } from "../../types/database.ts";
@@ -137,7 +137,7 @@ function ConnectionBody({
     <Modal onClose={close} labelledBy={titleId}>
       <div className="p-6">
         <h2 id={titleId} className={sectionTitleClass}>{connector.name}</h2>
-        {row.status === "error" && row.last_error ? <p className={`mt-2 ${DANGER_LINE}`}>{row.last_error}</p> : null}
+        {row.status === "error" && row.last_error ? <p className={`mt-2 ${DANGER_LINE}`}>{neutralCopy(row.last_error)}</p> : null}
         <dl className="mt-3 divide-y divide-line border-y border-line">
           <Fact label="Account">{account}</Fact>
           <Fact label="Connected by">

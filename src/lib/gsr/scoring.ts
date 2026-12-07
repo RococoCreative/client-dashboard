@@ -8,6 +8,7 @@
 //   pillar score  = rating pillars:       average(rating) / scale_max * 100
 //                   line-item pillars:    average(min(actual / target, 1)) * 100
 //   overall       = sum(pillar score * weight) / sum(weights of active pillars)
+//                   (no overall at all when those weights total 0)
 // An unscored pillar contributes 0 (faithful to the original tool: an incomplete review
 // reads low, never high); `complete` and per-pillar item counts let the UI say so.
 //
@@ -73,7 +74,9 @@ interface PillarResult {
 }
 
 export interface ReviewScoreResult {
-  overall: number;
+  // 0..100, or null when no applied pillar carries any weight: there is nothing to weigh the
+  // pillars by, so there is no score, never a normalized zero.
+  overall: number | null;
   weightTotal: number;
   pillars: PillarResult[];
   // True when every active pillar has at least one scored item.
@@ -81,6 +84,15 @@ export interface ReviewScoreResult {
 }
 
 export type ScoreBand = "strong" | "solid" | "developing" | "needs_attention";
+
+// Every score a screen shows or the database stores rounds here, half up on its decimal value. A
+// share worked out in floating point lands a hair under the half it means: 113 of 200 is 56.5, but
+// (113 / 200) * 100 is 56.49999999999999, and Math.round took that to 56. Twelve significant
+// digits is far past any score's precision and well clear of the error, so the half is read as the
+// half before it rounds.
+export function roundScore(x: number): number {
+  return Math.round(Number(x.toPrecision(12)));
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -110,7 +122,7 @@ export function lineItemAchievement(item: { target?: number | null; actual?: num
 // division out for itself.
 export function lineItemPercent(item: { target?: number | null; actual?: number | null }): number | null {
   const achievement = lineItemAchievement(item);
-  return achievement === null ? null : Math.round(achievement * 100);
+  return achievement === null ? null : roundScore(achievement * 100);
 }
 
 // Score one pillar from the score rows that belong to it. Null when nothing is scored.
@@ -162,7 +174,7 @@ export function computeReviewScore(
   const applied = results.filter((r) => !r.leftOut);
   const total = weightTotal(active.filter((pillar) => applied.some((r) => r.pillarId === pillar.id)));
   const weighted = applied.reduce((sum, r) => sum + (r.score ?? 0) * r.weight, 0);
-  const overall = total > 0 ? Math.round(weighted / total) : 0;
+  const overall = total > 0 ? roundScore(weighted / total) : null;
   return {
     overall,
     weightTotal: total,
@@ -260,7 +272,7 @@ export function signedOffBarDetail(
 export function averageScore(values: Array<number | null | undefined>): number | null {
   const present = values.filter(isFiniteNumber);
   if (present.length === 0) return null;
-  return Math.round(present.reduce((sum, v) => sum + v, 0) / present.length);
+  return roundScore(present.reduce((sum, v) => sum + v, 0) / present.length);
 }
 
 // Bands match the color breaks of the original impact ring (80 / 60 / 40).

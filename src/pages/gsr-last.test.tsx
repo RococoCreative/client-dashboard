@@ -69,7 +69,10 @@ const panel = async () => (await screen.findByRole("heading", { name: "Last GSR"
 function seed(employeeId: string, row: Partial<Gsr> = {}): Gsr {
   return seedMockGsr({ company_id: RBA.company.id, employee_id: employeeId, started_on: "2026-09-15", status: "in_progress", ...row });
 }
+// Seeds one of the person's own goals, set by them, so it reads as theirs; the hub rendered next
+// records its own person.
 async function goal(gsr: Gsr, title: string, progress: number): Promise<Goal> {
+  setActingPerson(RBA.profiles.find((p) => p.id === gsr.employee_id)!);
   return createGoal({ company_id: gsr.company_id, employee_id: gsr.employee_id, title, kind: "professional", scope: "cycle", cycle_id: null, review_id: gsr.id, progress, status: progress >= 100 ? "achieved" : "in_progress" });
 }
 // Marks a GSR done before the page is rendered, as someone who may.
@@ -98,6 +101,7 @@ describe("the last GSR inside the new one", () => {
   it("pulls in the last GSR whatever the gap", async () => {
     const last = seed(rowan.id, { started_on: "2026-06-02" });
     const walk = await goal(last, "Walk every site on Fridays", 60);
+    setActingPerson(harper);
     await createGoalNote({ goal_id: walk.id, company_id: walk.company_id, employee_id: walk.employee_id, author_id: harper.id, body: "Missed two Fridays in the rain" });
     const current = seed(rowan.id, { started_on: "2026-09-15" });
     renderGsr(current, manager);
@@ -232,7 +236,6 @@ describe("the last GSR inside the new one", () => {
     await userEvent.click(within(box).getByRole("button", { name: "Mark done" }));
     const dialog = await screen.findByRole("dialog");
     // The write reaches the database as Rowan himself, which it refuses.
-    onTestFinished(() => setActingPerson(harper));
     setActingPerson(rowan);
     await userEvent.click(within(dialog).getByRole("button", { name: "Mark done" }));
     expect(await within(dialog).findByText(OWN_GSR_MESSAGE)).toBeInTheDocument();
@@ -258,7 +261,6 @@ describe("the last GSR inside the new one", () => {
     const slider = within(box).getByRole("slider", { name: "Agreed completion for Learn the takeoff software on the last GSR" });
     // Someone who leads Jamie marks the last GSR done in another window, which freezes its goals.
     await markDone(last, alex, null);
-    onTestFinished(() => setActingPerson(jamie));
     setActingPerson(jamie);
     slide(slider, 70);
     expect(await screen.findByText(GSR_DONE_GOALS)).toBeInTheDocument();

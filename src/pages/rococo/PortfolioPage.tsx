@@ -34,7 +34,8 @@ import { CONNECTORS } from "../../lib/connectors.ts";
 import { listSops } from "../../services/sops.ts";
 import { listSnapshots } from "../../services/financials.ts";
 import { listCampaigns } from "../../services/marketing.ts";
-import { averageScore, computeReviewScore, hasScoredItem, pillarsForReview, weightTotal } from "../../lib/gsr/scoring.ts";
+import { averageScore, weightTotal } from "../../lib/gsr/scoring.ts";
+import { scoreOfRecord } from "../../lib/gsr/history.ts";
 import { cycleProgress, cycleRoster, cyclesInPlay } from "../../lib/gsr/cycles.ts";
 import { deriveSnapshot, periodLabel } from "../../lib/financials.ts";
 import { liveCampaignTotals } from "../../lib/marketing.ts";
@@ -101,18 +102,20 @@ async function summarize(company: Company, domains: CompanyDomain[]): Promise<Co
   // inside a quarterly scored review, and a cycle stays open after its period until an admin
   // closes it. Reading fewer reports finished reviews as missing. The same set the company
   // dashboard reads.
-  const liveCycles = cyclesInPlay(cycles);
+  // Read by the company's own date, never the Rococo admin's device clock.
+  const liveCycles = cyclesInPlay(cycles, companyToday(company.time_zone));
   const rosters = new Map(liveCycles.map((c) => [c.id, cycleRoster(people, reviews, c.id, omissions)]));
-  const cycleReviews = reviews.filter((r) => rosters.get(r.cycle_id)?.some((p) => p.id === r.employee_id) ?? false);
+  const cycleReviews = reviews.filter((r) => r.cycle_id !== null && (rosters.get(r.cycle_id)?.some((p) => p.id === r.employee_id) ?? false));
   const scores = cycleReviews.length > 0 ? await listScoresForReviews(cycleReviews.map((r) => r.id)) : [];
   // A monthly cycle carries no scores by design, so only scored cycles reach the team score.
   const scoredIds = new Set(liveCycles.filter((c) => c.cadence !== "monthly").map((c) => c.id));
   const teamScore = averageScore(
     cycleReviews
-      .filter((r) => scoredIds.has(r.cycle_id))
+      .filter((r) => r.cycle_id !== null && scoredIds.has(r.cycle_id))
       .map((r) => {
+        // The review's score of record (scoreOfRecord): signed off, scored, never a month.
         const own = scores.filter((s) => s.review_id === r.id);
-        return r.status === "complete" && hasScoredItem(own) ? computeReviewScore(pillarsForReview(r, pillars), own).overall : null;
+        return scoreOfRecord(r, liveCycles.find((c) => c.id === r.cycle_id) ?? null, pillars, own)?.overall ?? null;
       }),
   );
   const published = sops.filter((s) => s.status === "published");

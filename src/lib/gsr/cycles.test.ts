@@ -1,7 +1,8 @@
 // Pins the cycle rules every GSR screen shares: periods, cadences, which cycles are in play,
 // default names, and the months inside a quarter.
-import { describe, expect, it } from "vitest";
-import { activeCycles, currentCycle, cycleColumns, cycleOmitted, cycleProgress, cycleRoster, cyclesInPlay, defaultCycleName, gsrCycleInPlay, isOmitted, monthsWithin, omittedCycleIdsFor, overlapMessage, overlappingCycle, periodEnd, periodStart, scoredCycleInPlay } from "./cycles.ts";
+import { describe, expect, it, vi } from "vitest";
+import { activeCycles, currentCycle, cycleColumns, cycleDatesFixed, cycleSettled, cycleOmitted, cycleProgress, cycleRoster, cyclesInPlay, defaultCycleName, gsrCycleInPlay, isOmitted, monthsWithin, omittedCycleIdsFor, overlapMessage, overlappingCycle, periodEnd, periodStart, scoredCycleInPlay } from "./cycles.ts";
+import { companyToday } from "../wins.ts";
 
 describe("cycle periods", () => {
   it("snaps fixed cadences to the containing period", () => {
@@ -61,12 +62,12 @@ describe("cycle periods", () => {
       { id: "oct", cadence: "monthly" as const, period_start: "2026-10-01", period_end: "2026-10-31", status: "open" },
       { id: "sep", cadence: "monthly" as const, period_start: "2026-09-01", period_end: "2026-09-30", status: "closed" },
     ];
-    expect(gsrCycleInPlay(cycles, new Date(2026, 11, 1))?.id).toBe("nov");
+    expect(gsrCycleInPlay(cycles, "2026-12-01")?.id).toBe("nov");
     // Once December is opened it leads, because it covers today.
     const withDec = [...cycles, { id: "dec", cadence: "monthly" as const, period_start: "2026-12-01", period_end: "2026-12-31", status: "open" }];
-    expect(gsrCycleInPlay(withDec, new Date(2026, 11, 1))?.id).toBe("dec");
+    expect(gsrCycleInPlay(withDec, "2026-12-01")?.id).toBe("dec");
     // Every month closed: nothing to work in.
-    expect(gsrCycleInPlay(cycles.map((c) => ({ ...c, status: c.cadence === "monthly" ? "closed" : c.status })), new Date(2026, 11, 1))).toBeNull();
+    expect(gsrCycleInPlay(cycles.map((c) => ({ ...c, status: c.cadence === "monthly" ? "closed" : c.status })), "2026-12-01")).toBeNull();
   });
 
   it("keeps the ended month still owed ahead of a month opened early, with or without a quarter", () => {
@@ -77,7 +78,7 @@ describe("cycle periods", () => {
       { id: "nov", cadence: "monthly" as const, period_start: "2026-11-01", period_end: "2026-11-30", status: "open" },
       { id: "jan", cadence: "monthly" as const, period_start: "2027-01-01", period_end: "2027-01-31", status: "open" },
     ];
-    const dec1 = new Date(2026, 11, 1, 12);
+    const dec1 = "2026-12-01";
     expect(gsrCycleInPlay(months, dec1)?.id).toBe("nov");
     expect(gsrCycleInPlay([...months].reverse(), dec1)?.id).toBe("nov");
     const q4 = { id: "q4", cadence: "quarterly" as const, period_start: "2026-10-01", period_end: "2026-12-31", status: "open" };
@@ -96,7 +97,7 @@ describe("cycle periods", () => {
       { id: "nov", cadence: "monthly" as const, period_start: "2026-11-01", period_end: "2026-11-30", status: "open" },
       { id: "dec", cadence: "monthly" as const, period_start: "2026-12-01", period_end: "2026-12-31", status: "open" },
     ];
-    const oct25 = new Date(2026, 9, 25, 12);
+    const oct25 = "2026-10-25";
     expect(gsrCycleInPlay(months, oct25)?.id).toBe("nov");
     expect(gsrCycleInPlay([...months].reverse(), oct25)?.id).toBe("nov");
     // A quarter covering today changes nothing.
@@ -117,7 +118,7 @@ describe("cycle periods", () => {
       { id: "q4", cadence: "quarterly" as const, period_start: "2026-10-01", period_end: "2026-12-31", status: "open" },
       { id: "q3", cadence: "quarterly" as const, period_start: "2026-07-01", period_end: "2026-09-30", status: "closed" },
     ];
-    const jan5 = new Date(2027, 0, 5, 12);
+    const jan5 = "2027-01-05";
     expect(scoredCycleInPlay(cycles, jan5)?.id).toBe("q4");
     expect(scoredCycleInPlay([...cycles].reverse(), jan5)?.id).toBe("q4");
     // Nothing covers today and the most recently started open cycle is a month opened early.
@@ -157,12 +158,12 @@ describe("cycle periods", () => {
       { id: "past", period_start: "2026-08-01", period_end: "2026-08-31", status: "open" },
       { id: "shut", period_start: "2026-09-01", period_end: "2026-09-30", status: "closed" },
     ];
-    expect(activeCycles(cycles, new Date(2026, 8, 21)).map((c) => c.id)).toEqual(["month", "quarter"]);
+    expect(activeCycles(cycles, "2026-09-21").map((c) => c.id)).toEqual(["month", "quarter"]);
     // The answer cannot depend on the order the rows arrived in.
-    expect(activeCycles([...cycles].reverse(), new Date(2026, 8, 21)).map((c) => c.id)).toEqual(["month", "quarter"]);
+    expect(activeCycles([...cycles].reverse(), "2026-09-21").map((c) => c.id)).toEqual(["month", "quarter"]);
     // Nothing covers today: the most recently started open cycle stands in, on its own.
-    expect(activeCycles(cycles, new Date(2026, 11, 1)).map((c) => c.id)).toEqual(["month"]);
-    expect(activeCycles([], new Date())).toEqual([]);
+    expect(activeCycles(cycles, "2026-12-01").map((c) => c.id)).toEqual(["month"]);
+    expect(activeCycles([], "2026-09-15")).toEqual([]);
   });
 
   it("keeps an open cycle in play after its period ends, until it is closed", () => {
@@ -177,7 +178,7 @@ describe("cycle periods", () => {
       { id: "q4", period_start: "2026-10-01", period_end: "2026-12-31", status: "open" },
       { id: "nov", period_start: "2026-11-01", period_end: "2026-11-30", status: "open" },
     ];
-    const today = new Date(2026, 9, 23);
+    const today = "2026-10-23";
     expect(cyclesInPlay(cycles, today).map((c) => c.id)).toEqual(["oct", "q4", "sep", "q3"]);
     expect(cyclesInPlay([...cycles].reverse(), today).map((c) => c.id)).toEqual(["oct", "q4", "sep", "q3"]);
     // Nothing covers today: activeCycles' stand-in leads, and the ended ones still follow.
@@ -229,9 +230,9 @@ describe("cycle periods", () => {
       { id: "b", period_start: "2026-09-01", period_end: "2026-09-30", status: "open" },
       { id: "c", period_start: "2026-10-01", period_end: "2026-10-31", status: "closed" },
     ];
-    expect(currentCycle(cycles, new Date(2026, 8, 15))?.id).toBe("b");
-    expect(currentCycle(cycles, new Date(2026, 11, 1))?.id).toBe("b");
-    expect(currentCycle([], new Date())).toBeNull();
+    expect(currentCycle(cycles, "2026-09-15")?.id).toBe("b");
+    expect(currentCycle(cycles, "2026-12-01")?.id).toBe("b");
+    expect(currentCycle([], "2026-09-15")).toBeNull();
   });
 });
 
@@ -303,5 +304,44 @@ describe("cycleRoster", () => {
     expect(omittedCycleIdsFor(omissions, reviews, "a")).toEqual(["q4"]);
     expect(omittedCycleIdsFor(omissions, reviews, "d")).toEqual(["q4"]);
     expect(omittedCycleIdsFor(omissions, reviews, "b")).toEqual([]);
+  });
+});
+
+describe("cycleSettled", () => {
+  const november = { status: "open", period_end: "2026-11-30" };
+
+  it("reads the company's date, never the device clock", () => {
+    // 03:00 UTC on December 1 is still November 30 in Chicago. A viewer whose device is on UTC
+    // (or anywhere east) must not see a Chicago company's November as over.
+    vi.setSystemTime(new Date("2026-12-01T03:00:00.000Z"));
+    try {
+      expect(cycleSettled(november, companyToday("America/Chicago"))).toBe(false);
+      expect(cycleSettled(november, "2026-11-30")).toBe(false);
+      expect(cycleSettled(november, "2026-12-01")).toBe(true);
+    } finally {
+      vi.setSystemTime(new Date("2026-09-15T12:00:00.000Z"));
+    }
+  });
+
+  it("settles a closed cycle whatever the date", () => {
+    expect(cycleSettled({ ...november, status: "closed" }, "2026-11-01")).toBe(true);
+  });
+});
+
+describe("cycleDatesFixed", () => {
+  const reviews = [
+    { cycle_id: "q3", status: "complete" },
+    { cycle_id: "q3", status: "in_progress" },
+    { cycle_id: "q4", status: "in_progress" },
+    { cycle_id: null, status: "complete" },
+  ];
+
+  it("fixes the dates of a cycle holding a signed-off review, as 0055 does", () => {
+    expect(cycleDatesFixed(reviews, "q3")).toBe(true);
+  });
+
+  it("leaves the dates of a cycle with no signed-off review free to change", () => {
+    expect(cycleDatesFixed(reviews, "q4")).toBe(false);
+    expect(cycleDatesFixed([], "q4")).toBe(false);
   });
 });

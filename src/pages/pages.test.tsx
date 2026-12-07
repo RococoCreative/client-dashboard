@@ -1493,6 +1493,12 @@ describe("monthly GSRs, scored", () => {
     // Jamie's manager marks September complete, which locks it in at 88.
     const month = await ensureReview(september.id, RBA.company.id, rbaReview.employee_id);
     await updateReview(month.id, { status: "complete", completed_at: new Date().toISOString(), gsr_score: 88 });
+    // While the quarter is open, Jamie's Home reads the locked months live, as not yet written.
+    const home = renderWithHub(<DashboardPage />, rbaEmployee);
+    const impact = (await screen.findByText("Impact score")).closest("section") as HTMLElement;
+    expect(within(impact).getByText(`Monthly GSRs, ${RBA.cycles[0].name}`)).toBeInTheDocument();
+    expect(within(impact).getByText("1 month locked in so far; written into the review when it is signed off.")).toBeInTheDocument();
+    home.unmount();
     renderWithHub(<ReviewPage />, rbaAdmin, { path: `/gsr/reviews/${rbaReview.id}`, pattern: "/gsr/reviews/:reviewId" });
     const pillar = (await screen.findByRole("heading", { name: "Monthly GSRs" })).closest("section") as HTMLElement;
     expect(within(pillar).getByText(september.name)).toBeInTheDocument();
@@ -1512,12 +1518,15 @@ describe("monthly GSRs, scored", () => {
     expect(screen.queryByText("Monthly GSRs (50%)")).not.toBeInTheDocument();
   });
 
-  it("shows where this quarter's locked-in GSRs stand on the impact score card, under the ratings", async () => {
+  // The quarter was signed off above with September locked in at 88, so the card reads the figure
+  // it was signed off with, not a live tally of the months.
+  it("shows this quarter's GSRs on the impact score card, under the ratings, as signed off", async () => {
     renderWithHub(<DashboardPage />, rbaEmployee);
     const impact = (await screen.findByText("Impact score")).closest("section") as HTMLElement;
     expect(within(impact).getByText(`Monthly GSRs, ${RBA.cycles[0].name}`)).toBeInTheDocument();
     expect(within(impact).getByText("88%")).toBeInTheDocument();
-    expect(within(impact).getByText(/1 month locked in so far/)).toBeInTheDocument();
+    expect(within(impact).getByText(`Across 1 locked-in month, as ${RBA.cycles[0].name} was signed off.`)).toBeInTheDocument();
+    expect(within(impact).queryByText(/locked in so far/)).not.toBeInTheDocument();
   });
 
   // Reopening the quarter and the month it counted, then signing the quarter off again, must not
@@ -2364,7 +2373,7 @@ describe("roles", () => {
     expect(within(rosterRowOf("Robin Account")).queryByRole("button")).not.toBeInTheDocument();
     first.unmount();
     const ownerSetup = setupOf(kingdomAdmin, rosterOwner.id);
-    expect(await screen.findByText("Only an owner or Rococo can deactivate or remove this person.")).toBeInTheDocument();
+    expect(await screen.findByText("Only an owner can deactivate or remove this person.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove Sample Roster Owner" })).not.toBeInTheDocument();
     ownerSetup.unmount();
     const marcusSetup = setupOf(kingdomAdmin, marcus.id);

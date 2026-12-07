@@ -396,7 +396,7 @@ function SignedIn({ session }: { session: Session }) {
         <p className="mt-3 text-sm leading-relaxed text-ink-2">
           {profileError
             ? "The connection dropped while loading your account. Check your signal and try again."
-            : "Your account exists but has no profile yet. Sign out and back in; if that does not fix it, ask Rococo Creative."}
+            : "Your account exists but has no profile yet. Sign out and back in; if that does not fix it, ask your hub administrator."}
         </p>
         <div className="mt-6 flex gap-2">
           <Button
@@ -427,7 +427,8 @@ function SignedIn({ session }: { session: Session }) {
 
   // An invitation is read once, when the account is created (handle_new_user), so it cannot
   // place an account that already exists: someone whose company was deleted, or who was set to
-  // No company. Only a Rococo admin can, from Users, so that is who the screen points to.
+  // No company. Only a Rococo admin can, from Users, so the screen points to the hub administrator,
+  // by that name: a client screen never names Rococo.
   if (!profile.is_rococo_admin && !profile.company_id) {
     const hint = readLoginHint();
     return (
@@ -436,9 +437,9 @@ function SignedIn({ session }: { session: Session }) {
         title="Your account is ready"
         body={
           <>
-            {profile.email} is signed in but not yet placed with a company. Rococo Creative places an account
-            like this one by hand, so {hint ? `ask a ${hint} admin` : "ask your company admin"} to have Rococo
-            Creative add you. Once that is done, reload this page and you are in.
+            {profile.email} is signed in but not yet placed with a company. Your hub administrator places an
+            account like this one by hand, so {hint ? `ask a ${hint} admin` : "ask your company admin"} to have
+            them add you. Once that is done, reload this page and you are in.
           </>
         }
       />

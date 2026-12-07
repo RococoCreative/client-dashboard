@@ -31,6 +31,7 @@ import { useAsync } from "../../hooks/useAsync.ts";
 import { createGoal, deleteGoal, listGoalNotes, listGoalPrivate, listGoals, saveGoalSteps, updateGoal } from "../../services/gsr.ts";
 import { GOAL_KIND_ORDER, goalLockedFor, goalOutcome, goalPeriodLabel, goalSettled, progressPatch, stepsTaken } from "../../lib/gsr/goals.ts";
 import { errorMessage } from "../../lib/errors.ts";
+import { companyToday } from "../../lib/wins.ts";
 import { GOAL_KIND_LABELS, type ActionStep, type Goal, type GoalKind, type GoalNote, type GoalPrivate } from "../../types/database.ts";
 
 // The period a goal belongs to, as one select value: "year:2026" or "bhag".
@@ -149,6 +150,7 @@ function GoalDialog({
 
 function GoalCard({
   goal,
+  today,
   isOwner,
   canEdit,
   setForThem,
@@ -163,6 +165,8 @@ function GoalCard({
   onSaved,
 }: {
   goal: Goal;
+  // The company's date (companyToday), which a yearly goal settles by.
+  today: string;
   isOwner: boolean;
   canEdit: boolean;
   // Set for the person by someone else and read by that person: Edit and Delete are an admin's.
@@ -192,7 +196,7 @@ function GoalCard({
     }
   }
   // A yearly goal settles once its year is behind us and a BHAG never does; neither needs cycles.
-  const outcome = goalOutcome(goal, goalSettled(goal, []));
+  const outcome = goalOutcome(goal, goalSettled(goal, [], today));
   const { done, total } = stepsTaken({ action_steps: steps });
 
   return (
@@ -273,7 +277,8 @@ export default function GoalsPanel({
   // a quiet button, and no goals yet is one line rather than a large empty block.
   quiet?: boolean;
 }) {
-  const { profile, isAdmin } = useHub();
+  const { company, profile, isAdmin } = useHub();
+  const today = companyToday(company!.time_zone);
   // Steps and notes are the owner's alone. The database would hand anyone else no rows, so the
   // panel does not ask, and shows the shared part of each goal instead.
   const isOwner = profile.id === employeeId;
@@ -381,6 +386,7 @@ export default function GoalsPanel({
                     <GoalCard
                       key={goal.id}
                       goal={goal}
+                      today={today}
                       isOwner={isOwner}
                       canEdit={canEdit}
                       // "Set by your manager" is said to the goal's own person only; a manager

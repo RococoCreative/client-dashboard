@@ -19,7 +19,11 @@ import {
   isDivisionLimited,
   isLeadRole,
   ledBy,
+  leaderAbove,
   nameFromDirectory,
+  roleLabel,
+  signedOffBy,
+  signedOffLine,
   totalAnnual,
   viewerDivisions,
 } from "./people.ts";
@@ -319,5 +323,76 @@ describe("historyCounts", () => {
 
   it("is all zero for someone with nothing set up", () => {
     expect(historyCounts([], [], [])).toEqual({ reviews: 0, gsrs: 0, goals: 0 });
+  });
+});
+
+describe("signedOffBy", () => {
+  const names = new Map([["p-harper", "Harper Quinn"]]);
+
+  it("names someone in the company's directory", () => {
+    expect(signedOffBy("p-harper", names, [])).toBe("Harper Quinn");
+  });
+
+  it("names a Rococo admin placed on the roster like anyone else, never as Rococo", () => {
+    expect(signedOffBy("p-rococo", new Map([["p-rococo", "Austin Reed"]]), [])).toBe("Austin Reed");
+    const placed = { id: "p-rococo", is_rococo_admin: true, full_name: "Austin Reed" };
+    expect(signedOffBy("p-rococo", new Map(), [placed])).toBe("Austin Reed");
+  });
+
+  it("names nobody for a reviewer in neither the directory nor the roster", () => {
+    expect(signedOffBy("p-rococo", names, [{ id: "p-alex", full_name: "Alex Morgan" }])).toBeNull();
+  });
+
+  it("names someone on the roster the directory missed", () => {
+    expect(signedOffBy("p-jamie", new Map(), [{ id: "p-jamie", full_name: "Jamie Fox" }])).toBe("Jamie Fox");
+  });
+
+  it("has nobody to name when nobody is stamped, as when the reviewer was deleted", () => {
+    expect(signedOffBy(null, names, [])).toBeNull();
+  });
+});
+
+describe("signedOffLine", () => {
+  const names = new Map([["p-harper", "Harper Quinn"]]);
+
+  it("says who when the company knows them, and only that it was done when it does not", () => {
+    expect(signedOffLine("Marked done", "p-harper", names, [])).toBe("Marked done by Harper Quinn");
+    expect(signedOffLine("Marked done", "p-outside", names, [])).toBe("Marked done");
+  });
+
+  it("says nothing when nobody is stamped", () => {
+    expect(signedOffLine("Marked done", null, names, [])).toBeNull();
+  });
+});
+
+describe("roleLabel", () => {
+  it("reads a Rococo admin on the roster as an Admin, and anyone else by their role", () => {
+    expect(roleLabel({ role: "employee", is_rococo_admin: true })).toBe("Admin");
+    expect(roleLabel({ role: "manager", is_rococo_admin: false })).toBe("Manager");
+  });
+});
+
+describe("leaderAbove", () => {
+  const base = { is_active: true, is_rococo_admin: false, view_all_divisions: false, view_division_ids: [] as string[] };
+  const owner = { ...base, id: "o", role: "owner" as Role, reports_to: null };
+  const admin = { ...base, id: "a", role: "admin" as Role, reports_to: "o", view_all_divisions: true };
+  const manager = { ...base, id: "m", role: "manager" as Role, reports_to: "o" };
+  const employee = { ...base, id: "e", role: "employee" as Role, reports_to: "m" };
+
+  it("finds someone who leads the person: their manager, an admin over them, an owner", () => {
+    expect(leaderAbove(employee, [owner, manager, employee])).toBe(true);
+    expect(leaderAbove(manager, [owner, manager])).toBe(true);
+  });
+
+  it("finds nobody above an owner alone at the top, or an admin with no owner and no peer over them", () => {
+    expect(leaderAbove(owner, [owner, manager, employee])).toBe(false);
+    const alone = { ...admin, reports_to: null };
+    expect(leaderAbove(alone, [alone, manager, employee])).toBe(false);
+  });
+
+  it("counts an admin who sees every division over an owner, as the database does, but not one who has left", () => {
+    expect(leaderAbove(owner, [owner, admin])).toBe(true);
+    expect(leaderAbove(owner, [owner, { ...admin, is_active: false }])).toBe(false);
+    expect(leaderAbove(owner, [owner, { ...admin, view_all_divisions: false }])).toBe(false);
   });
 });

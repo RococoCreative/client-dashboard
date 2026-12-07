@@ -145,6 +145,15 @@ export function directReports<T extends Pick<Profile, "id" | "reports_to" | "rol
   return ledBy(viewer, people).filter((p) => p.reports_to === viewer.id && p.id !== viewer.id && p.is_active);
 }
 
+// Whether anyone else in the list leads a person, as ledBy reads each of them: their manager up the
+// chain, an admin ranked above them or who sees every division, an owner. Rococo staff and people
+// no longer active are not counted. Someone with nobody (an owner alone at the top, often) has their
+// GSRs on demand marked done by Rococo, since nobody marks their own (0047). Only as complete as the
+// list: ask it of a viewer who sees the whole company.
+export function leaderAbove<T extends Pick<Profile, "id" | "reports_to" | "role" | "is_active" | "is_rococo_admin" | "view_all_divisions" | "view_division_ids">>(person: Pick<Profile, "id">, people: readonly T[]): boolean {
+  return people.some((p) => p.id !== person.id && p.is_active && !p.is_rococo_admin && ledBy(p, people).some((led) => led.id === person.id));
+}
+
 // The company's divisions a person works in, in the company's order. Ids that are not one of the
 // company's divisions (one just deleted, say) are left out.
 function placedIn<D extends Pick<CompanyDivision, "id">>(divisionIds: readonly string[], divisions: readonly D[]): D[] {
@@ -178,6 +187,45 @@ export function nameFromDirectory(
   const entry = directory.get(id);
   if (!entry) return fallback;
   return entry.full_name?.trim() || "Unnamed";
+}
+
+// Who signed off a review or marked a GSR done, the one wording for every screen that says so (the
+// review page, a GSR's page and the GSR lists). Their name from the company directory, or from the
+// roster the page read; a Rococo admin placed on the roster reads by name like anyone else. A
+// reviewer in neither (a Rococo admin not on the roster, or anyone else outside it) has no name to
+// give, so the screen says it was done without saying by whom: a client screen never names Rococo.
+// Null both then and when nobody is stamped (a deleted reviewer, or a GSR carried over from a past
+// month with none); signedOffLine tells those two apart.
+export function signedOffBy(
+  reviewerId: string | null | undefined,
+  names: ReadonlyMap<string, string>,
+  people: ReadonlyArray<Pick<Profile, "id"> & Partial<Pick<Profile, "full_name">>>,
+): string | null {
+  if (!reviewerId) return null;
+  const listed = names.get(reviewerId);
+  if (listed !== undefined) return listed;
+  const known = people.find((p) => p.id === reviewerId);
+  if (known) return known.full_name?.trim() || "Unnamed";
+  return null;
+}
+
+// The line itself: "Marked done by Harper Quinn", or "Marked done" when whoever did it is not in
+// the company to be named, or null when nobody is stamped, so the screen says nothing about who.
+export function signedOffLine(
+  verb: string,
+  reviewerId: string | null | undefined,
+  names: ReadonlyMap<string, string>,
+  people: ReadonlyArray<Pick<Profile, "id"> & Partial<Pick<Profile, "full_name">>>,
+): string | null {
+  if (!reviewerId) return null;
+  const name = signedOffBy(reviewerId, names, people);
+  return name ? `${verb} by ${name}` : verb;
+}
+
+// A person's hub role as every client screen shows it. A Rococo admin placed on a company's roster
+// reads as an Admin, the access they hold there, and never as Rococo.
+export function roleLabel(person: Pick<Profile, "role" | "is_rococo_admin">): string {
+  return person.is_rococo_admin ? ROLE_LABELS.admin : ROLE_LABELS[person.role];
 }
 
 // The directory keyed by person, for nameFromDirectory.

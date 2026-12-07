@@ -38,8 +38,9 @@ export default function PersonGsrs({ companyId, data, person, update, onError }:
   const isOwn = me.id === person.id;
   const leads = !isOwn && ledBy(me, data.people).some((p) => p.id === person.id);
   const canSetRhythm = !isOwn && (isAdmin || leads);
-  // A Rococo admin placed on a roster has no GSRs of their own.
-  const canStart = !person.is_rococo_admin && (isOwn || isAdmin || leads);
+  // A Rococo admin placed on a roster has no GSRs of their own, and nobody new starts one for someone
+  // inactive, as a month on periods leaves them out.
+  const canStart = !person.is_rococo_admin && person.is_active && (isOwn || isAdmin || leads);
 
   async function patch(change: ProfilePatch): Promise<boolean> {
     try {
@@ -70,13 +71,16 @@ export default function PersonGsrs({ companyId, data, person, update, onError }:
         }
       >
         <RhythmRow person={person} canEdit={canSetRhythm} onPatch={patch} />
+        {!person.is_active && !person.is_rococo_admin ? (
+          <p className="mt-3 text-[13px] text-ink-2">{displayName(person).split(" ")[0]} is inactive, so no new GSR starts for them.</p>
+        ) : null}
         <div className="mt-3">
           {state.error && !state.data ? (
             <Notice tone="error">{state.error}</Notice>
           ) : !state.data ? (
             <SkeletonRows rows={3} />
           ) : (
-            <GsrList gsrs={state.data.gsrs} names={state.data.names} />
+            <GsrList gsrs={state.data.gsrs} names={state.data.names} people={data.people} />
           )}
         </div>
       </Section>

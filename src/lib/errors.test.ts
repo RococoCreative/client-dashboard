@@ -1,7 +1,7 @@
 // The friendly line a page shows for what a service threw: a raw database sentence is for us,
 // not for the person reading it.
 import { describe, expect, it } from "vitest";
-import { FALLBACK_MESSAGE, NOT_CHANGED_MESSAGE, errorMessage, requireRows } from "./errors.ts";
+import { FALLBACK_MESSAGE, NOT_CHANGED_MESSAGE, errorMessage, neutralCopy, requireRows } from "./errors.ts";
 
 describe("errorMessage", () => {
   it("says a figure is too large instead of repeating the database", () => {
@@ -67,7 +67,6 @@ describe("raw database and provider text", () => {
   it("passes the app's own refusals through as written", () => {
     for (const err of [
       { message: "The last Rococo admin cannot be removed.", code: "23514" },
-      { message: "Rococo admins are added and removed on the Permissions page.", code: "P0001" },
       { message: "A Rococo admin entry is removed and added again, never edited.", code: "P0001" },
     ]) {
       expect(errorMessage(err)).toBe(err.message);
@@ -91,5 +90,31 @@ describe("requireRows", () => {
   it("throws the plain message when nothing changed", () => {
     expect(() => requireRows([])).toThrow(NOT_CHANGED_MESSAGE);
     expect(() => requireRows(null)).toThrow(NOT_CHANGED_MESSAGE);
+  });
+});
+
+// A client screen never names Rococo (CLAUDE.md rule 10): the database's own refusals that do are
+// reworded where the app reads them.
+describe("errorMessage on a refusal that names Rococo", () => {
+  it("rewords each one for the company's own people", () => {
+    expect(errorMessage(new Error("Only an owner or Rococo can make someone an owner."))).toBe("Only an owner can make someone an owner.");
+    expect(errorMessage(new Error("Only an owner or Rococo can choose who sees the divisions."))).toBe("Only an owner can choose who sees the divisions.");
+    expect(errorMessage(new Error("A Rococo admin's profile can only be changed by Rococo."))).toBe("Only your hub administrator can change this person's profile.");
+    expect(errorMessage(new Error("A Rococo admin is removed by Rococo."))).toBe("Only your hub administrator can remove this person.");
+    expect(errorMessage(new Error("Only Rococo admins can change company assignment or Rococo access."))).toBe("Only your hub administrator can change that.");
+    expect(errorMessage(new Error("An @rocococreative.io address belongs to Rococo staff, so it cannot be invited to a company."))).toBe("That address cannot be invited to a company.");
+    expect(errorMessage(new Error("Google Sheets is not set up yet. Ask Rococo Creative to add the app keys."))).toBe("Google Sheets is not set up yet. Ask your hub administrator to add the app keys.");
+    expect(errorMessage(new Error("Data sources are turned off for this company. A Rococo admin can turn them on."))).toBe("Data sources are turned off for this company. Your hub administrator can turn them on.");
+    expect(errorMessage(new Error("The GSR format is changed by Rococo in the database."))).toBe("The GSR format is changed by your hub administrator.");
+    expect(errorMessage(new Error("Rococo admins are added and removed on the Permissions page."))).toBe("Hub administrators are managed by your hub administrator.");
+  });
+
+  it("rewords a plain string thrown, as it does a thrown error", () => {
+    expect(errorMessage("Only an owner or Rococo can make someone an owner.")).toBe("Only an owner can make someone an owner.");
+  });
+
+  it("rewords stored or answered text through neutralCopy, and leaves other text alone", () => {
+    expect(neutralCopy("This tool is not set up yet. Ask Rococo Creative to finish the setup.")).toBe("This tool is not set up yet. Ask your hub administrator to finish the setup.");
+    expect(neutralCopy('The column "Gross profit" is missing.')).toBe('The column "Gross profit" is missing.');
   });
 });

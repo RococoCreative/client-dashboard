@@ -6,9 +6,10 @@
 //
 // While it is still open its goals' completion is worked here by anyone who may work it on its own
 // page, and those who may close it (never the person themself) mark it done with the same confirm
-// the GSR's own page uses (MarkGsrDone). A goal it left under 100 carries forward into the new GSR
-// while the new one is open, once: a goal already carried reads "Carried forward", judged from the
-// goals on record (carried_from_goal_id), as the monthly page reads it.
+// the GSR's own page uses (MarkGsrDone), sharing the page's busy state so only one control writes at
+// a time. A goal it left under 100 carries forward into the new GSR while the new one is open, once:
+// a goal already carried reads "Carried forward", judged from the goals on record
+// (carried_from_goal_id), as the monthly page reads it.
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check } from "lucide-react";
@@ -109,6 +110,8 @@ export default function LastGsrPanel({
   required,
   canClose,
   canEdit,
+  busy = false,
+  onBusy,
   onGoals,
   onClosed,
   onError,
@@ -129,6 +132,10 @@ export default function LastGsrPanel({
   // panel holds each GSR to its own state: the last one's completion while it is open, a carry while
   // the one on the page is.
   canEdit: boolean;
+  // The page's busy state, shared with its own Mark done, Reopen and Delete: while any one of them
+  // writes, the others hold still, this panel's Mark done included, and the reverse.
+  busy?: boolean;
+  onBusy?: (busy: boolean) => void;
   onGoals: (update: (goals: Goal[]) => Goal[]) => void;
   onClosed: (next: Gsr) => void;
   onError: (message: string) => void;
@@ -218,6 +225,8 @@ export default function LastGsrPanel({
             gsr={last}
             required={required}
             variant="secondary"
+            disabled={busy}
+            onBusy={onBusy}
             onGoals={(fresh) => onGoals((list) => [...list.filter((g) => g.review_id !== lastId), ...gsrGoals(fresh, lastId)])}
             onDone={onClosed}
             onError={onError}

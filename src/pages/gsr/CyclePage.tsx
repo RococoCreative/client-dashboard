@@ -24,7 +24,7 @@ import PageHeader from "../../components/ui/PageHeader.tsx";
 import Section from "../../components/ui/Section.tsx";
 import Stat from "../../components/ui/Stat.tsx";
 import SkeletonRows from "../../components/ui/SkeletonRows.tsx";
-import { cellTextClass, edgeCellsClass, inputClass, tableClass, tdClass, textareaClass, thClass } from "../../components/ui/forms.ts";
+import { cellTextClass, edgeCellsClass, helpClass, inputClass, tableClass, tdClass, textareaClass, thClass } from "../../components/ui/forms.ts";
 import { REVIEW_STATUS_TONE } from "../../components/status.ts";
 import { bandClass } from "../../components/ui/bandClass.ts";
 import { tapTargetClass } from "../../components/ui/tap.ts";
@@ -45,13 +45,14 @@ import {
   updateCycle,
 } from "../../services/gsr.ts";
 import { listCompanyProfiles } from "../../services/profiles.ts";
-import { averageScore } from "../../lib/gsr/scoring.ts";
+import { averageScore, roundScore } from "../../lib/gsr/scoring.ts";
 import { scoreOfRecord } from "../../lib/gsr/history.ts";
 import {
   CADENCE_LABELS,
   SECTION_HOME,
   SECTION_LABEL,
   cycleColumns,
+  cycleDatesFixed,
   cycleOmitted,
   cycleRoster,
   overlapMessage,
@@ -61,7 +62,7 @@ import {
   reviewPath,
   sectionOf,
 } from "../../lib/gsr/cycles.ts";
-import { monthLocked } from "../../lib/gsr/goals.ts";
+import { monthFrozen, monthLocked } from "../../lib/gsr/goals.ts";
 import { errorMessage } from "../../lib/errors.ts";
 import { displayName, formatDate, formatPeriod, parseDate, pluralize } from "../../lib/format.ts";
 import { hasAccount, hasFullScope } from "../../lib/people.ts";
@@ -86,11 +87,29 @@ function monthOf(date: string): { start: string; end: string } {
   return { start, end: periodEnd("monthly", start) ?? start };
 }
 
-function EditCycleDialog({ cycle, onClose, onSaved }: { cycle: ReviewCycle; onClose: () => void; onSaved: (c: ReviewCycle) => void }) {
+// The look of a date the cycle keeps: read like a value, not a field waiting for input.
+const FIXED_DATE_CLASS = `${inputClass} read-only:cursor-default read-only:bg-surface-2 read-only:text-ink-2 read-only:hover:border-line`;
+const DATES_FIXED_LINE = "The dates stay as they are once someone in this cycle is signed off. Reopen that review to change them.";
+
+// Editing a cycle's name, dates and theme. Once a review in it is signed off the database keeps
+// its cadence and dates (0055), so the dates read as they are, with why, and only the name and
+// theme are sent.
+function EditCycleDialog({
+  cycle,
+  datesFixed,
+  onClose,
+  onSaved,
+}: {
+  cycle: ReviewCycle;
+  datesFixed: boolean;
+  onClose: () => void;
+  onSaved: (c: ReviewCycle) => void;
+}) {
   const monthly = cycle.cadence === "monthly";
+  const snap = monthly && !datesFixed;
   const [name, setName] = useState(cycle.name);
-  const [start, setStart] = useState(() => (monthly ? monthOf(cycle.period_start).start : cycle.period_start));
-  const [end, setEnd] = useState(() => (monthly ? monthOf(cycle.period_start).end : cycle.period_end));
+  const [start, setStart] = useState(() => (snap ? monthOf(cycle.period_start).start : cycle.period_start));
+  const [end, setEnd] = useState(() => (snap ? monthOf(cycle.period_start).end : cycle.period_end));
   const [theme, setTheme] = useState(cycle.theme ?? "");
   const [themeDescription, setThemeDescription] = useState(cycle.theme_description ?? "");
   const [busy, setBusy] = useState(false);
@@ -100,25 +119,21 @@ function EditCycleDialog({ cycle, onClose, onSaved }: { cycle: ReviewCycle; onCl
     event.preventDefault();
     if (busy) return;
     if (!name.trim()) return setError("Give the cycle a name.");
-    if (end < start) return setError("The end date must be on or after the start date.");
+    if (!datesFixed && end < start) return setError("The end date must be on or after the start date.");
     setBusy(true);
     setError("");
     try {
-      // Read fresh, the way the New cycle form does, so the check sees every cycle as it is now.
-      const existing = overlappingCycle(await listCycles(cycle.company_id), { id: cycle.id, cadence: cycle.cadence, period_start: start, period_end: end });
-      if (existing) {
-        setError(overlapMessage(existing));
-        setBusy(false);
-        return;
+      const details = { name: name.trim(), theme: theme.trim() || null, theme_description: themeDescription.trim() || null };
+      if (!datesFixed) {
+        // Read fresh, the way the New cycle form does, so the check sees every cycle as it is now.
+        const existing = overlappingCycle(await listCycles(cycle.company_id), { id: cycle.id, cadence: cycle.cadence, period_start: start, period_end: end });
+        if (existing) {
+          setError(overlapMessage(existing));
+          setBusy(false);
+          return;
+        }
       }
-      const next = await updateCycle(cycle.id, {
-        name: name.trim(),
-        period_start: start,
-        period_end: end,
-        theme: theme.trim() || null,
-        theme_description: themeDescription.trim() || null,
-      });
-      onSaved(next);
+      onSaved(await updateCycle(cycle.id, datesFixed ? details : { ...details, period_start: start, period_end: end }));
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -133,25 +148,39 @@ function EditCycleDialog({ cycle, onClose, onSaved }: { cycle: ReviewCycle; onCl
           <Field label="Name" htmlFor="edit-cycle-name">
             <input id="edit-cycle-name" type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Starts" htmlFor="edit-cycle-start">
-              <input
-                id="edit-cycle-start"
-                type="date"
-                value={start}
-                onChange={(e) => {
-                  if (!monthly) return setStart(e.target.value);
-                  const month = monthOf(e.target.value);
-                  setStart(month.start);
-                  setEnd(month.end);
-                }}
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Ends" htmlFor="edit-cycle-end">
-              <input id="edit-cycle-end" type="date" value={end} min={start} disabled={monthly} onChange={(e) => setEnd(e.target.value)} className={inputClass} />
-            </Field>
-          </div>
+          {datesFixed ? (
+            <div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Starts" htmlFor="edit-cycle-start">
+                  <input id="edit-cycle-start" type="date" value={start} readOnly aria-describedby="edit-cycle-dates-fixed" className={FIXED_DATE_CLASS} />
+                </Field>
+                <Field label="Ends" htmlFor="edit-cycle-end">
+                  <input id="edit-cycle-end" type="date" value={end} readOnly aria-describedby="edit-cycle-dates-fixed" className={FIXED_DATE_CLASS} />
+                </Field>
+              </div>
+              <p id="edit-cycle-dates-fixed" className={helpClass}>{DATES_FIXED_LINE}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Starts" htmlFor="edit-cycle-start">
+                <input
+                  id="edit-cycle-start"
+                  type="date"
+                  value={start}
+                  onChange={(e) => {
+                    if (!monthly) return setStart(e.target.value);
+                    const month = monthOf(e.target.value);
+                    setStart(month.start);
+                    setEnd(month.end);
+                  }}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Ends" htmlFor="edit-cycle-end">
+                <input id="edit-cycle-end" type="date" value={end} min={start} disabled={monthly} onChange={(e) => setEnd(e.target.value)} className={inputClass} />
+              </Field>
+            </div>
+          )}
           <Field label="Theme (optional)" htmlFor="edit-cycle-theme">
             <input id="edit-cycle-theme" type="text" value={theme} onChange={(e) => setTheme(e.target.value)} className={inputClass} />
           </Field>
@@ -298,7 +327,19 @@ export default function CyclePage() {
   // never disagree about who is in this cycle.
   const complete = rows.filter((r) => r.review?.status === "complete").length;
   const teamAverage = averageScore(rows.map((r) => r.result?.overall ?? null));
+  // Who has no review row yet: the ones Start all starts.
   const missing = rows.filter((r) => !r.review);
+  // Who reads "Not started" in the table: no review row, or one not started yet. The hint counts
+  // these, so the number above and the badges below agree.
+  const notStarted = rows.filter((r) => (r.review?.status ?? "not_started") === "not_started");
+  // Start all starts only the people with no review yet. When someone already has one set up but not
+  // started, the button says it starts the rest, so it never reads as fewer than the hint above.
+  const startAllLabel =
+    missing.length === notStarted.length
+      ? missing.length === 1
+        ? `Start 1 ${gsr ? "GSR" : "review"}`
+        : `Start all ${missing.length} ${gsr ? "GSRs" : "reviews"}`
+      : `Start the ${missing.length} ${gsr ? (missing.length === 1 ? "GSR" : "GSRs") : missing.length === 1 ? "review" : "reviews"} not set up yet`;
   const notComplete = rows.length - complete;
 
   async function openReview(personId: string) {
@@ -428,7 +469,7 @@ export default function CyclePage() {
         <Stat
           label={gsr ? "GSRs complete" : "Reviews complete"}
           value={`${complete}/${team.length}`}
-          hint={missing.length > 0 ? `${missing.length} not started` : gsr ? "Everyone has a GSR" : "Everyone has a review"}
+          hint={notStarted.length > 0 ? `${notStarted.length} not started` : gsr ? "Everyone has a GSR" : "Everyone has a review"}
         />
         {columns.pillarScores ? (
           <Stat label="Team score" value={<span className={bandClass(teamAverage)}>{teamAverage ?? "-"}</span>} hint="Average of scored reviews" />
@@ -442,7 +483,7 @@ export default function CyclePage() {
         actions={
           missing.length > 0 && open ? (
             <Button size="sm" onClick={() => void startAll()} disabled={busy}>
-              <UsersRound size={14} aria-hidden /> Start all {missing.length} reviews
+              <UsersRound size={14} aria-hidden /> {startAllLabel}
             </Button>
           ) : null
         }
@@ -504,12 +545,12 @@ export default function CyclePage() {
                           const pillar = result?.pillars.find((x) => x.pillarId === p.id);
                           return (
                             <td key={p.id} role="cell" data-label={p.name} className={`${tdClass} tnum text-right text-ink-2 ${scored ? STACKED_SCORE : STACKED_NO_SCORE}`}>
-                              {pillar?.score === null || pillar?.score === undefined ? "-" : Math.round(pillar.score)}
+                              {pillar?.score === null || pillar?.score === undefined ? "-" : roundScore(pillar.score)}
                             </td>
                           );
                         })}
                         <td role="cell" data-label="Overall" className={`${tdClass} tnum text-right font-medium ${bandClass(result?.overall ?? null)} ${scored ? STACKED_SCORE : STACKED_NO_SCORE}`}>
-                          {result ? result.overall : "-"}
+                          {result?.overall ?? "-"}
                         </td>
                       </>
                     ) : null}
@@ -518,7 +559,9 @@ export default function CyclePage() {
                         {review && monthLocked(review) ? (
                           <span className="font-medium text-ink">{review.gsr_score}%</span>
                         ) : (
-                          <span className="text-[12px] text-ink-3">{review ? "Not locked in" : "-"}</span>
+                          // A month signed off before the company scored its GSRs carries no score:
+                          // it is on record, not waiting to be locked in.
+                          <span className="text-[12px] text-ink-3">{!review ? "-" : monthFrozen(review) ? "Signed off, no GSR score" : "Not locked in"}</span>
                         )}
                       </td>
                     ) : null}
@@ -604,6 +647,7 @@ export default function CyclePage() {
       {editing ? (
         <EditCycleDialog
           cycle={cycle}
+          datesFixed={cycleDatesFixed(reviews, cycle.id)}
           onClose={() => setEditing(false)}
           onSaved={(next) => {
             setEditing(false);

@@ -21,11 +21,12 @@ import { useAsync } from "../../hooks/useAsync.ts";
 import { cycleRoster, gsrCycleInPlay } from "../../lib/gsr/cycles.ts";
 import { displayName, todayIso } from "../../lib/format.ts";
 import { hasModule } from "../../lib/modules.ts";
-import { directReports, hasAccount } from "../../lib/people.ts";
+import { directReports, hasAccount, roleLabel } from "../../lib/people.ts";
 import { isOverdue } from "../../lib/tasks.ts";
+import { companyToday } from "../../lib/wins.ts";
 import { listCycleReviews } from "../../services/gsr.ts";
 import { listTasks } from "../../services/tasks.ts";
-import { REVIEW_STATUS_LABELS, ROLE_LABELS, type CycleOmission, type Profile, type Review, type ReviewCycle, type TaskWithSteps } from "../../types/database.ts";
+import { REVIEW_STATUS_LABELS, type CycleOmission, type Profile, type Review, type ReviewCycle, type TaskWithSteps } from "../../types/database.ts";
 
 // The status cell: none when no month is open, "Not in this cycle" for someone the month leaves out,
 // else where their review stands (no row yet is Not started).
@@ -42,7 +43,7 @@ function TeamRow({ person, standing, tasks, withTasks }: { person: Profile; stan
           <Link to={`/people/${person.id}`} className={`${itemTitleClass} hover:text-link ${tapStretchClass}`}>
             {displayName(person)}
           </Link>
-          <p className={`truncate ${metaClass}`}>{person.title ?? ROLE_LABELS[person.role]}</p>
+          <p className={`truncate ${metaClass}`}>{person.title ?? roleLabel(person)}</p>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-10 sm:shrink-0 sm:pl-0">
@@ -86,7 +87,7 @@ export default function TeamBlock({
   // Direct reports only, out of the people the viewer leads. A past employee is not current team.
   const reports = directReports(viewer, people).sort((a, b) => displayName(a).localeCompare(displayName(b)));
   // The same month My GSR and the GSR card open: the one covering today, else the latest still open.
-  const cycle = gsrCycleInPlay([...cycles]);
+  const cycle = gsrCycleInPlay([...cycles], companyToday(company!.time_zone));
   const any = reports.length > 0;
   const state = useAsync(async () => {
     if (!any) return { reviews: [] as Review[], tasks: [] as TaskWithSteps[] };

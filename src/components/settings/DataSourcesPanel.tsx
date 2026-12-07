@@ -28,7 +28,7 @@ import { itemTitleClass, metaClass, secondaryClass, sectionEyebrowClass, section
 import DataSourceDetail from "./DataSourceDetail.tsx";
 import SourceRuns from "./SourceRuns.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
-import { errorMessage } from "../../lib/errors.ts";
+import { errorMessage, neutralCopy } from "../../lib/errors.ts";
 import { pluralize } from "../../lib/format.ts";
 import { draftFromSource, draftToInput, emptyDraft, fieldFromHeader, withHeaders, type FieldDraft, type SourceDraft } from "../../lib/sync/draft.ts";
 import { syncState } from "../../lib/sync/state.ts";
@@ -435,7 +435,7 @@ export default function DataSourcesPanel({ companyId, companyTimeZone }: { compa
           ? { tone: "success", text: `${source.name} synced: ${pluralize(result.rows_applied, "row")}.` }
           : result.status === "locked"
             ? { tone: "info", text: "A sync is already running for this connection. Try again in a few minutes." }
-            : { tone: "error", text: result.message ?? "The sync did not finish." },
+            : { tone: "error", text: result.message ? neutralCopy(result.message) : "The sync did not finish." },
       );
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });

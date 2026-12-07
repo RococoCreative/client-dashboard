@@ -117,9 +117,9 @@ export interface CardView {
   blocked: string | null;
 }
 
-const KEYS_MISSING = "Rococo is setting this up.";
+const KEYS_MISSING = "Your hub administrator is setting this up.";
 // A company admin cannot turn a module on, so the line says who does.
-const needsModule = (m: ModuleKey) => `Needs ${MODULE_LABELS[m]}, which Rococo turns on.`;
+const needsModule = (m: ModuleKey) => `Needs ${MODULE_LABELS[m]}, which your hub administrator turns on.`;
 
 export function cardView(c: Connector, i: CardInputs): CardView {
   if (c.availability === "next") return { state: "coming_next", action: "ask", blocked: null };

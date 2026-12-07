@@ -22,10 +22,10 @@ import { useAsync } from "../../hooks/useAsync.ts";
 import { gsrStanding, type GsrStandingRow } from "../../lib/gsr/gsrStanding.ts";
 import { windowRange } from "../../lib/gsr/onDemand.ts";
 import { displayName, formatDate } from "../../lib/format.ts";
-import { hasAccount } from "../../lib/people.ts";
+import { hasAccount, roleLabel } from "../../lib/people.ts";
 import { companyToday } from "../../lib/wins.ts";
 import { listGsrsForLog, listLastGsrDates } from "../../services/gsrOnDemand.ts";
-import { ROLE_LABELS, type Profile } from "../../types/database.ts";
+import type { Profile } from "../../types/database.ts";
 
 function TeamRow({ row, busy, onStart }: { row: GsrStandingRow; busy: boolean; onStart: (id: string) => void }) {
   const { person } = row;
@@ -39,7 +39,7 @@ function TeamRow({ row, busy, onStart }: { row: GsrStandingRow; busy: boolean; o
             {name}
           </Link>
           <p className={`truncate ${metaClass}`}>
-            {person.title ?? ROLE_LABELS[person.role]} · {row.last ? `Last GSR ${formatDate(row.last)}` : "No GSR yet"}
+            {person.title ?? roleLabel(person)} · {row.last ? `Last GSR ${formatDate(row.last)}` : "No GSR yet"}
           </p>
         </div>
       </div>

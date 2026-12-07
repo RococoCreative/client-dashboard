@@ -23,6 +23,7 @@ export default function CycleProgress({
   people,
   omittedCount,
   scored,
+  today,
 }: {
   cycle: ReviewCycle;
   // The cycle's roster (cycleRoster): everybody active, plus anyone deactivated since whose review
@@ -30,6 +31,8 @@ export default function CycleProgress({
   people: Profile[];
   omittedCount: number;
   scored: Array<{ review: Review; score: number | null }>;
+  // The company's date (companyToday), which the period reads as over by.
+  today: string;
 }) {
   const own = scored.filter((s) => s.review.cycle_id === cycle.id);
   // Counted over the roster the cycle covers, so a person with no review row yet reads as a
@@ -38,7 +41,7 @@ export default function CycleProgress({
   // A monthly cycle is a Goal Setting Review and carries no scores, so it shows no score column.
   const showScore = cycle.cadence !== "monthly";
   // Still open after its period: the reviews in it are being finished, and it says so.
-  const ended = cycleSettled(cycle);
+  const ended = cycleSettled(cycle, today);
   const statusOf = (person: Profile): ReviewStatus => own.find((s) => s.review.employee_id === person.id)?.review.status ?? "not_started";
   const capped = people.length > CYCLE_CARD_ROWS_SHOWN + 1;
   const counts = { complete: 0, in_progress: 0, not_started: 0 };

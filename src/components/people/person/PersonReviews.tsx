@@ -4,6 +4,8 @@
 // admin and read only for a manager. Every number here comes from the scoring engine, never from
 // arithmetic of its own. In a company whose GSRs are on demand (0047), the line under the impact
 // score reads the GSRs done inside the open scored review's period instead of its locked months.
+// Once the person's review in that cycle is signed off, the line reads the figure it was signed off
+// with.
 import { Link } from "react-router-dom";
 import Badge from "../../ui/Badge.tsx";
 import BlurInput from "../../ui/BlurInput.tsx";
@@ -18,11 +20,12 @@ import GsrPeriodLine from "../../gsr/onDemand/GsrPeriodLine.tsx";
 import DeliverablesPanel from "../DeliverablesPanel.tsx";
 import { REVIEW_STATUS_TONE } from "../../status.ts";
 import { useHub } from "../../../context/HubContext.tsx";
-import { scoreProfile } from "../../../lib/gsr/scoring.ts";
-import { latestScoredReview, previousCompletedReview, reviewHistory } from "../../../lib/gsr/history.ts";
+import { roundScore, scoreProfile } from "../../../lib/gsr/scoring.ts";
+import { NO_GSR_PILLAR, latestScoredReview, previousCompletedReview, reviewHistory, signedOffGsrLine } from "../../../lib/gsr/history.ts";
 import { reviewPath, scoredCycleInPlay } from "../../../lib/gsr/cycles.ts";
 import { scoreGsrMonths } from "../../../lib/gsr/goals.ts";
 import { formatPeriod } from "../../../lib/format.ts";
+import { companyToday } from "../../../lib/wins.ts";
 import { REVIEW_STATUS_LABELS } from "../../../types/database.ts";
 import type { PersonTabProps } from "../../../pages/people/personTabs.ts";
 
@@ -43,8 +46,16 @@ export default function PersonReviews({
   // For a company that scores its GSRs: where the locked-in months inside the open scored review
   // stand. The same scored cycle the person's own dashboard reads, found among scored cycles first.
   const gsrPillar = pillars.find((p) => p.scoring_type === "gsr_goals" && p.is_active) ?? null;
-  const scoredCycle = scoredCycleInPlay(cycles);
+  // Found by the company's date, never the viewer's device clock.
+  const scoredCycle = scoredCycleInPlay(cycles, companyToday(company!.time_zone));
   const gsrQuarter = gsrPillar && scoredCycle && !onDemand ? scoreGsrMonths(scoredCycle, cycles, goals, reviews, gsrPillar.required_goals, omittedCycleIds) : null;
+  // Once their review in that cycle is signed off, the line item it was signed off with, never a
+  // live tally beside the record.
+  const gsrRecord = scoredCycle ? signedOffGsrLine(reviews.find((r) => r.cycle_id === scoredCycle.id), scores, pillars) : undefined;
+  // Signed off with no GSR pillar at all (before the company scored its GSRs): no GSR line, since
+  // the review never had one; anything else is the line item it holds, or undefined while open.
+  const noGsrLine = gsrRecord === NO_GSR_PILLAR;
+  const gsrSignedOff = gsrRecord === NO_GSR_PILLAR ? undefined : gsrRecord;
 
   const rows = reviewHistory(reviews, cycles, pillars, scores);
   // The newest review and the newest scored review are different rows once a monthly Goal
@@ -74,7 +85,9 @@ export default function PersonReviews({
       {ratingPillars.length > 0 ? (
         <Section
           eyebrow="Impact score"
-          title={profileScore.overall > 0 || impact.length > 0 ? String(profileScore.overall) : "Not rated yet"}
+          // Rated but with nothing to weigh (every rating pillar at 0) reads "-", as on the person's
+          // Home: there is no number, and "Not rated yet" would be untrue.
+          title={impact.length > 0 ? (profileScore.overall === null ? "-" : String(profileScore.overall)) : "Not rated yet"}
           description={
             baseline
               ? `${isAdmin ? "Set here" : "Set by an admin"} and trued up before each review; frozen into the review at sign-off. Compared with ${baseline.cycle?.name ?? "the last review"}.`
@@ -104,7 +117,7 @@ export default function PersonReviews({
                   <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
                     <p className="text-[11px] font-medium uppercase tracking-label text-ink-3">{pillar.name}</p>
                     <span className={`tnum text-sm ${summary?.score === null || summary?.score === undefined ? "text-ink-3" : "text-heading"}`}>
-                      {summary?.score === null || summary?.score === undefined ? "-" : Math.round(summary.score)}
+                      {summary?.score === null || summary?.score === undefined ? "-" : roundScore(summary.score)}
                     </span>
                   </div>
                   {own.length === 0 ? (
@@ -156,8 +169,8 @@ export default function PersonReviews({
               );
             })}
           </div>
-          {gsrQuarter && scoredCycle ? <GsrQuarterLine cycle={scoredCycle} figure={gsrQuarter} /> : null}
-          {onDemand && gsrPillar && scoredCycle ? <GsrPeriodLine companyId={companyId} personId={person.id} cycle={scoredCycle} /> : null}
+          {gsrQuarter && scoredCycle && !noGsrLine ? <GsrQuarterLine cycle={scoredCycle} figure={gsrQuarter} signedOff={gsrSignedOff} /> : null}
+          {onDemand && gsrPillar && scoredCycle && !noGsrLine ? <GsrPeriodLine companyId={companyId} personId={person.id} cycle={scoredCycle} signedOff={gsrSignedOff} /> : null}
         </Section>
       ) : null}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -219,7 +232,7 @@ export default function PersonReviews({
                   {latestScored.result.pillars.map((p) => (
                     <li key={p.pillarId} className="flex justify-between gap-3">
                       <span className="text-ink-2">{p.name}</span>
-                      <span className="tnum text-ink">{p.score === null ? "-" : Math.round(p.score)}</span>
+                      <span className="tnum text-ink">{p.score === null ? "-" : roundScore(p.score)}</span>
                     </li>
                   ))}
                 </ul>

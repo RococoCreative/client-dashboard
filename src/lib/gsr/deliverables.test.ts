@@ -49,6 +49,12 @@ describe("scoreDeliverable", () => {
     expect(scoreDeliverable([])).toMatchObject({ target: 0, actual: 0, percent: null, hit: false });
   });
 
+  it("rounds the percent exactly on the half: 23 points of 40 is 58", () => {
+    const tasks = [...Array.from({ length: 3 }, () => task(3)), ...Array.from({ length: 7 }, () => task(2)), ...Array.from({ length: 10 }, () => task(0))];
+    expect(tasks).toHaveLength(20);
+    expect(scoreDeliverable(tasks)).toMatchObject({ target: 40, actual: 23, percent: 58 });
+  });
+
   it("reads a miss as zero rather than as unrated", () => {
     expect(scoreDeliverable([task(0), task(0)])).toMatchObject({ actual: 0, rated: 2, percent: 0, hit: false });
   });

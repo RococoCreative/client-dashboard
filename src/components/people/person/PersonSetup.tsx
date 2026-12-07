@@ -16,7 +16,6 @@
 // company's to edit, but the role and divisions read only and there are no account actions.
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import Badge from "../../ui/Badge.tsx";
 import BlurInput from "../../ui/BlurInput.tsx";
 import EditRow from "../../ui/EditRow.tsx";
 import Section from "../../ui/Section.tsx";
@@ -31,7 +30,7 @@ import { useAsync } from "../../../hooks/useAsync.ts";
 import { listDivisions } from "../../../services/divisions.ts";
 import type { ProfilePatch } from "../../../services/profiles.ts";
 import { displayName, formatDate, formatMoney } from "../../../lib/format.ts";
-import { canGrantRole, divisionLabel, formatTenure, grantableRoles, historyCounts, totalAnnual } from "../../../lib/people.ts";
+import { canGrantRole, divisionLabel, formatTenure, grantableRoles, historyCounts, roleLabel, totalAnnual } from "../../../lib/people.ts";
 import { ROLE_LABELS, type Profile, type Role } from "../../../types/database.ts";
 import { reportsTo, type PersonTabProps } from "../../../pages/people/personTabs.ts";
 
@@ -196,9 +195,7 @@ export default function PersonSetup({ companyId, data, person, update, onError, 
           <div className="-my-3">
             {person.is_rococo_admin ? (
               <div className="border-b border-line py-3">
-                <Value label="Role">
-                  <Badge>Rococo Creative</Badge>
-                </Value>
+                <Value label="Role">{roleLabel(person)}</Value>
               </div>
             ) : (
               <EditRow editLabel="Edit role" {...row("role")} display={<Value label="Role">{ROLE_LABELS[person.role]}</Value>}>
@@ -209,7 +206,7 @@ export default function PersonSetup({ companyId, data, person, update, onError, 
                   ))}
                 </select>
                 {self ? <p className="mt-1 text-[12px] text-ink-3">No one changes their own role, so no one can raise their own access.</p> : null}
-                {!canChangeRole && !self ? <p className="mt-1 text-[12px] text-ink-3">Only an owner or Rococo can change this person's role.</p> : null}
+                {!canChangeRole && !self ? <p className="mt-1 text-[12px] text-ink-3">Only an owner can change this person's role.</p> : null}
               </EditRow>
             )}
             <DivisionsRow companyId={companyId} person={person} me={me} {...row("divisions")} onPatch={patch} />

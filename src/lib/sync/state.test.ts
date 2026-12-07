@@ -77,6 +77,13 @@ describe("failureDetail", () => {
     expect(failureDetail(source({ last_status: "failed" }), now, { last_error: "Token expired" })).toBe("Token expired");
     expect(failureDetail(source({ last_status: "failed" }), now)).toBe("The last attempt did not finish.");
   });
+
+  it("words a stored error for the company, never naming Rococo", () => {
+    const old = "Google Sheets is not set up yet. Ask Rococo Creative to add the app keys.";
+    const plain = "Google Sheets is not set up yet. Ask your hub administrator to add the app keys.";
+    expect(failureDetail(source({ last_status: "failed", last_error: old }), now)).toBe(plain);
+    expect(failureDetail(source({ last_status: "failed" }), now, { last_error: old })).toBe(plain);
+  });
 });
 
 describe("ageHours", () => {

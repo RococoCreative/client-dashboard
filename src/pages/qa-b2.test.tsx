@@ -50,7 +50,6 @@ const admin = makeHub("admin");
 const employee = makeHub("employee");
 const rbaAdmin = makeHub("admin", RBA.company);
 const september = KLASIK.cycles[0];
-const august = KLASIK.cycles[1];
 const sam = KLASIK.profiles[1];
 const role = KLASIK.jobRoles[0];
 const FIXTURE_NOW = new Date("2026-09-15T12:00:00.000Z");
@@ -84,21 +83,27 @@ describe("cycle dialogs", () => {
 
   it("keeps an edited month on a calendar month and refuses one that lands on another", async () => {
     const user = userEvent.setup();
-    renderCycle(august.id);
-    await user.click(await screen.findByRole("button", { name: /Edit/ }));
-    const dialog = await screen.findByRole("dialog");
-    const start = within(dialog).getByLabelText("Starts");
-    const end = within(dialog).getByLabelText("Ends");
-    // A month's end follows its start, the way the New month form has it.
-    expect(end).toBeDisabled();
-    fireEvent.change(start, { target: { value: "2026-09-10" } });
-    expect(start).toHaveValue("2026-09-01");
-    expect(end).toHaveValue("2026-09-30");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(await within(dialog).findByText(/"September 2026" already covers/)).toBeInTheDocument();
-    // Nothing was saved: August is still August.
-    const cycles = await listCycles(KLASIK.company.id);
-    expect(cycles.find((c) => c.id === august.id)?.period_start).toBe("2026-08-01");
+    // A month nobody is signed off in, so its dates can still move (0055 holds them once one is).
+    const july = await createCycle({ company_id: KLASIK.company.id, name: "July 2026", cadence: "monthly", period_start: "2026-07-01", period_end: "2026-07-31" });
+    try {
+      renderCycle(july.id);
+      await user.click(await screen.findByRole("button", { name: /Edit/ }));
+      const dialog = await screen.findByRole("dialog");
+      const start = within(dialog).getByLabelText("Starts");
+      const end = within(dialog).getByLabelText("Ends");
+      // A month's end follows its start, the way the New month form has it.
+      expect(end).toBeDisabled();
+      fireEvent.change(start, { target: { value: "2026-09-10" } });
+      expect(start).toHaveValue("2026-09-01");
+      expect(end).toHaveValue("2026-09-30");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      expect(await within(dialog).findByText(/"September 2026" already covers/)).toBeInTheDocument();
+      // Nothing was saved: July is still July.
+      const cycles = await listCycles(KLASIK.company.id);
+      expect(cycles.find((c) => c.id === july.id)?.period_start).toBe("2026-07-01");
+    } finally {
+      await deleteCycle(july.id);
+    }
   });
 
   it("says the goals filed into a cycle are deleted with it", async () => {

@@ -1,6 +1,10 @@
 // Review cycle period math for the New Cycle form: given a cadence and a start date, the
 // natural end date and a default name. Date-only strings in, date-only strings out, all in
 // local time so a September cycle never begins on August 31 in Chicago.
+//
+// Which cycles are in play and whether one is settled read "today" as the company's date
+// (companyToday(company.time_zone) in lib/wins.ts, YYYY-MM-DD), passed in by the caller. It is a
+// required argument, so no screen can fall back to the viewer's device clock without saying so.
 import { formatPeriod, parseDate, toDateOnly } from "../format.ts";
 import type { Cadence } from "../../types/database.ts";
 
@@ -76,11 +80,10 @@ export function defaultCycleName(cadence: Cadence, start: string, end?: string |
 // never depends on the order the rows arrived in.
 export function activeCycles<T extends { id: string; period_start: string; period_end: string; status: string }>(
   cycles: T[],
-  today = new Date(),
+  today: string,
 ): T[] {
-  const todayIso = toDateOnly(today);
   const open = cycles.filter((c) => c.status === "open");
-  const live = open.filter((c) => c.period_start <= todayIso && c.period_end >= todayIso);
+  const live = open.filter((c) => c.period_start <= today && c.period_end >= today);
   if (live.length > 0) {
     // Ending soonest first, because that is the one with a deadline on it. When two end together
     // the shorter one leads: a September review inside Q3 is the more immediate of the two.
@@ -106,13 +109,12 @@ export function activeCycles<T extends { id: string; period_start: string; perio
 // that has not started yet is not owed anything and stays out, unless it is activeCycles' stand-in.
 export function cyclesInPlay<T extends { id: string; period_start: string; period_end: string; status: string }>(
   cycles: T[],
-  today = new Date(),
+  today: string,
 ): T[] {
-  const todayIso = toDateOnly(today);
   const current = activeCycles(cycles, today);
   const shown = new Set(current.map((c) => c.id));
   const ended = cycles
-    .filter((c) => c.status === "open" && c.period_end < todayIso && !shown.has(c.id))
+    .filter((c) => c.status === "open" && c.period_end < today && !shown.has(c.id))
     .sort((a, b) => b.period_end.localeCompare(a.period_end) || b.period_start.localeCompare(a.period_start) || a.id.localeCompare(b.id));
   return [...current, ...ended];
 }
@@ -133,11 +135,10 @@ export function cyclesInPlay<T extends { id: string; period_start: string; perio
 function sectionCycleInPlay<T extends { id: string; cadence: Cadence; period_start: string; period_end: string; status: string }>(
   cycles: T[],
   section: HubSection,
-  today: Date,
+  today: string,
 ): T | null {
-  const todayIso = toDateOnly(today);
   const own = cycles.filter((c) => sectionOf(c.cadence) === section);
-  const begun = cyclesInPlay(own, today).find((c) => c.period_start <= todayIso);
+  const begun = cyclesInPlay(own, today).find((c) => c.period_start <= today);
   if (begun) return begun;
   return (
     own
@@ -150,7 +151,7 @@ function sectionCycleInPlay<T extends { id: string; cadence: Cadence; period_sta
 // both read it here, so they agree.
 export function gsrCycleInPlay<T extends { id: string; cadence: Cadence; period_start: string; period_end: string; status: string }>(
   cycles: T[],
-  today = new Date(),
+  today: string,
 ): T | null {
   return sectionCycleInPlay(cycles, "gsr", today);
 }
@@ -161,7 +162,7 @@ export function gsrCycleInPlay<T extends { id: string; cadence: Cadence; period_
 // quarter still open after its period ended went missing with the line.
 export function scoredCycleInPlay<T extends { id: string; cadence: Cadence; period_start: string; period_end: string; status: string }>(
   cycles: T[],
-  today = new Date(),
+  today: string,
 ): T | null {
   return sectionCycleInPlay(cycles, "reviews", today);
 }
@@ -170,7 +171,7 @@ export function scoredCycleInPlay<T extends { id: string; cadence: Cadence; peri
 // activeCycles anywhere a company's whole review state is being summarised.
 export function currentCycle<T extends { id: string; period_start: string; period_end: string; status: string }>(
   cycles: T[],
-  today = new Date(),
+  today: string,
 ): T | null {
   return activeCycles(cycles, today)[0] ?? null;
 }
@@ -244,7 +245,7 @@ export function overlapMessage(existing: { name: string; cadence: string; period
 // disagree about who is in it.
 export function cycleRoster<P extends { id: string; is_active: boolean }>(
   people: P[],
-  reviews: Array<{ employee_id: string; cycle_id: string; status: string }>,
+  reviews: Array<{ employee_id: string; cycle_id: string | null; status: string }>,
   cycleId: string,
   omissions: Array<{ cycle_id: string; employee_id: string }> = [],
 ): P[] {
@@ -259,7 +260,7 @@ export function cycleRoster<P extends { id: string; is_active: boolean }>(
 // cycle page's "not in this cycle" list and its team table never overlap or miss anyone.
 export function cycleOmitted<P extends { id: string; is_active: boolean }>(
   people: P[],
-  reviews: Array<{ employee_id: string; cycle_id: string; status: string }>,
+  reviews: Array<{ employee_id: string; cycle_id: string | null; status: string }>,
   cycleId: string,
   omissions: Array<{ cycle_id: string; employee_id: string }>,
 ): P[] {
@@ -267,12 +268,20 @@ export function cycleOmitted<P extends { id: string; is_active: boolean }>(
   return people.filter((p) => p.is_active && isOmitted(omissions, cycleId, p.id) && !roster.includes(p));
 }
 
+// Whether a cycle's cadence and dates are fixed: once any review in it is signed off, the
+// database keeps them as they are (guard_review_cycle_period, 0055) until that review is reopened,
+// while its name, theme and status still change. Any review counts, an omitted person's included,
+// because the database asks of every review in the cycle.
+export function cycleDatesFixed(reviews: Array<{ cycle_id: string | null; status: string }>, cycleId: string): boolean {
+  return reviews.some((r) => r.cycle_id === cycleId && r.status === "complete");
+}
+
 // The cycles one person is left out of, read the way cycleRoster reads them: an omission never
 // reaches a review of theirs that is signed off. Their own screens (My GSR, the dashboard, the
 // person page, the review) ask this rather than the omission rows, so they agree with the roster.
 export function omittedCycleIdsFor(
   omissions: Array<{ cycle_id: string; employee_id: string }>,
-  reviews: Array<{ employee_id: string; cycle_id: string; status: string }>,
+  reviews: Array<{ employee_id: string; cycle_id: string | null; status: string }>,
   employeeId: string,
 ): string[] {
   return omissions
@@ -299,7 +308,7 @@ export function isOmitted(omissions: Array<{ cycle_id: string; employee_id: stri
 // the progress, which is backwards.
 export function cycleProgress(
   roster: Array<{ id: string }>,
-  reviews: Array<{ employee_id: string; cycle_id: string; status: string }>,
+  reviews: Array<{ employee_id: string; cycle_id: string | null; status: string }>,
   cycleId: string,
 ): { complete: number; total: number } {
   const own = reviews.filter((r) => r.cycle_id === cycleId);
@@ -337,7 +346,8 @@ export function cycleYear(cycle: { period_start: string }): number {
   return parseDate(cycle.period_start)?.getFullYear() ?? new Date().getFullYear();
 }
 
-// A cycle is settled once it is closed or its period is over: its goals read as hit or miss.
-export function cycleSettled(cycle: { status: string; period_end: string }, today = new Date()): boolean {
-  return cycle.status === "closed" || cycle.period_end < toDateOnly(today);
+// A cycle is settled once it is closed or its period is over by the company's date: its goals
+// read as hit or miss.
+export function cycleSettled(cycle: { status: string; period_end: string }, today: string): boolean {
+  return cycle.status === "closed" || cycle.period_end < today;
 }

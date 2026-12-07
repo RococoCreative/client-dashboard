@@ -953,12 +953,12 @@ select tests.assert(
 rollback to savepoint put_back_case;
 
 -- case: the_put_back_stops_for_a_gsr_the_move_made_marked_done
--- o1 carries a rating, so marking the GSR done freezes it into a score row.
-insert into public.impact_scores (company_id, employee_id, pillar_id, criterion_id, rating)
-select tests.company('rba'), tests.id('c_o1'), c.pillar_id, c.id, 3
-  from public.gsr_criteria c join public.gsr_pillars p on p.id = c.pillar_id
- where p.company_id = tests.company('rba') and p.scoring_type = 'rating' and p.is_active and c.is_active
- order by c.id limit 1;
+-- The GSR carries one score row when it is marked done. Since 0055 marking a GSR done freezes no
+-- rating into it, so the row is a line item put on it while it is open.
+insert into public.review_scores (review_id, pillar_id, label, target, actual, sort_order)
+select tests.id('gsr_o1'), p.id, 'Sample line 47c', 100, 90, 0
+  from public.gsr_pillars p
+ where p.company_id = tests.company('rba') and p.name = 'Performance';
 select tests.act_as(tests.id('c_admin'));
 update public.reviews set status = 'complete', completed_at = now(), gsr_score = 40, reviewer_id = tests.id('c_admin')
  where id = tests.id('gsr_o1');

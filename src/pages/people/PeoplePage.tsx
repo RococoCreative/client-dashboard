@@ -72,13 +72,14 @@ import {
   inEveryDivision,
   isLeadRole,
   nameFromDirectory,
+  roleLabel,
   viewerDivisions,
 } from "../../lib/people.ts";
 import { ROLE_LABELS, type CompanyDivision, type DirectoryEntry, type Invitation, type Profile, type Role } from "../../types/database.ts";
 
 // What each role opens up, shown under the Role select when adding someone.
 const ROLE_HINTS: Record<Role, string> = {
-  owner: "Owners see everything for this company. Only an owner or Rococo can make someone an owner.",
+  owner: "Owners see everything for this company. Only an owner can make someone an owner.",
   admin: "Admins see everything for this company, or the divisions an owner gives them.",
   manager: "Sees the people who report to them, and their teams. Assigns their tasks and works their monthly goals.",
   employee: "Employees see their own GSR plus the libraries.",
@@ -524,11 +525,7 @@ export default function PeoplePage() {
                           )}
                         </td>
                         <td role="cell" data-label="Role" className={`${tdClass} py-2 ${STACKED_FACT}`}>
-                          {rococo ? (
-                            <Badge>Rococo Creative</Badge>
-                          ) : (
-                            <span className="text-[13px] text-ink-2">{ROLE_LABELS[person.role]}</span>
-                          )}
+                          <span className="text-[13px] text-ink-2">{roleLabel(person)}</span>
                         </td>
                         <td role="cell" data-label="Status" className={`${tdClass} py-2 ${STACKED_RESET} max-lg:order-2 max-lg:shrink-0`}>
                           {!person.is_active ? (

@@ -132,7 +132,10 @@ describe("a manager on a team member's month", () => {
 
   it("reads the month of someone outside their team, and goes back to that person", async () => {
     const review = await ensureReview(september.id, RBA.company.id, jamie.id);
-    renderWithHub(<ReviewPage />, harper, reviewAt(review.id));
+    // Jamie works in RBA South, outside Harper's chain; an owner gives Harper view access to RBA
+    // South, which is all that lets the database show her Jamie's month (0038).
+    const southView = { ...harper, profile: { ...harper.profile, view_division_ids: ["rba-division-south"] } };
+    renderWithHub(<ReviewPage />, southView, reviewAt(review.id));
     expect(await screen.findByText("Goals for this month")).toBeInTheDocument();
     expect(screen.queryByLabelText("Add a goal for this month")).not.toBeInTheDocument();
     // Seen through division access, not led: the back link still returns to the person.
@@ -200,14 +203,14 @@ describe("Start all on a cycle", () => {
       return gsrMock.ensureReview(cycleId, companyId, employeeId);
     });
     renderWithHub(<CyclePage />, rbaAdmin, { path: `/gsr/cycles/${september.id}`, pattern: "/gsr/cycles/:cycleId" });
-    const startAll = await screen.findByRole("button", { name: /Start all \d+ reviews/ });
+    const startAll = await screen.findByRole("button", { name: /^Start all \d+ GSRs$/ });
     const tried = Number(/Start all (\d+)/.exec(startAll.textContent ?? "")![1]);
     expect(tried).toBeGreaterThan(1);
     await user.click(startAll);
     expect(await screen.findByText(new RegExp(`1 GSR of ${tried} did not start; the rest did`))).toBeInTheDocument();
     expect(screen.getByText(/Kai Bennett: That already exists\./)).toBeInTheDocument();
     // The page reloaded: only Kai is left to start.
-    expect(await screen.findByRole("button", { name: "Start all 1 reviews" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Start the 1 GSR not set up yet" })).toBeInTheDocument();
     vi.mocked(ensureReview).mockImplementation(gsrMock.ensureReview);
   });
 
@@ -264,20 +267,24 @@ describe("a manager over a manager", () => {
 describe("who signed off a review", () => {
   const q3 = RBA.cycles[0];
 
-  it("reads neutrally when the reviewer is no longer in the company's directory", async () => {
+  // A client screen never names Rococo (CLAUDE.md rule 10): a reviewer the company does not know
+  // reads with no name, so the line says only when it was completed.
+  it("names nobody when the reviewer is in neither the company's directory nor its roster", async () => {
     const review = RBA.reviews.find((r) => r.cycle_id === q3.id && r.status !== "complete" && r.employee_id !== rowan.id)!;
-    await updateReview(review.id, { status: "complete", completed_at: new Date().toISOString(), reviewer_id: "someone-moved-away" });
+    await updateReview(review.id, { status: "complete", completed_at: new Date().toISOString(), reviewer_id: "rococo-user-1" });
     renderWithHub(<ReviewPage />, rbaAdmin, reviewAt(review.id));
-    expect(await screen.findByText(/by someone no longer listed/)).toBeInTheDocument();
-    expect(screen.queryByText(/by Rococo/)).not.toBeInTheDocument();
+    const line = await screen.findByText(/^Completed /);
+    expect(line.textContent).not.toMatch(/ by /);
+    expect(document.body.textContent).not.toMatch(/rococo/i);
   });
 
-  it("says Rococo to the Rococo admin who signed it off", async () => {
+  it("names nobody to the Rococo admin who signed it off from outside the roster", async () => {
     const rococo = makeHub("rococo", RBA.company);
     const review = RBA.reviews.find((r) => r.cycle_id === q3.id && r.employee_id === rowan.id) ?? (await ensureReview(q3.id, RBA.company.id, rowan.id));
     await updateReview(review.id, { status: "complete", completed_at: new Date().toISOString(), reviewer_id: rococo.profile.id });
     renderWithHub(<ReviewPage />, rococo, reviewAt(review.id));
-    expect(await screen.findByText(/by Rococo/)).toBeInTheDocument();
+    const line = await screen.findByText(/^Completed /);
+    expect(line.textContent).not.toMatch(/ by /);
   });
 });
 

@@ -9,6 +9,7 @@ import Badge, { type BadgeTone } from "../ui/Badge.tsx";
 import Button from "../ui/Button.tsx";
 import { eyebrowLabelClass, itemTitleClass, metaClass, metaSizeClass, secondaryClass } from "../ui/type.ts";
 import { formatDate } from "../../lib/format.ts";
+import { neutralCopy } from "../../lib/errors.ts";
 import type { CardState, CardView, Connector, ConnectorHow } from "../../lib/connectors.ts";
 import type { CompanyConnection } from "../../types/database.ts";
 
@@ -40,9 +41,9 @@ function Detail({ view, row, linkCount }: { view: CardView; row: CompanyConnecti
     const account = row.external_account_name ?? "Account not recorded";
     lines.push({ text: `${account}${row.connected_at ? ` · since ${formatDate(row.connected_at)}` : ""}`, className: metaClass });
   }
-  if (view.state === "needs_attention" && row?.last_error) lines.push({ text: row.last_error, className: DANGER_META });
+  if (view.state === "needs_attention" && row?.last_error) lines.push({ text: neutralCopy(row.last_error), className: DANGER_META });
   if (view.state === "linked") lines.push({ text: linkCount === 1 ? "1 board linked" : `${linkCount} boards linked`, className: metaClass });
-  if (view.state === "coming_next") lines.push({ text: "The next connector Rococo is building.", className: metaClass });
+  if (view.state === "coming_next") lines.push({ text: "Coming next.", className: metaClass });
   if (view.blocked) lines.push({ text: view.blocked, className: metaClass });
   if (lines.length === 0) return null;
   return (

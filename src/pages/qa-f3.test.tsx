@@ -53,6 +53,7 @@ vi.mock("../services/tasks.ts", () => import("../test/mocks/tasks.ts"));
 vi.mock("../services/capabilities.ts", () => import("../test/mocks/capabilities.ts"));
 
 import { renderWithHub } from "../test/renderWithHub.tsx";
+import { setActingPerson } from "../test/actingPerson.ts";
 import { createCycle, createPillar, deleteCycle, deletePillar, ensureReview, updateReview } from "../services/gsr.ts";
 import { createEmployeeFinancial, deleteEmployeeFinancial } from "../services/employees.ts";
 import { setMockRococoFlag } from "../test/mocks/profiles.ts";
@@ -116,11 +117,12 @@ describe("a Rococo admin's person page", () => {
     const riley = KLASIK.profiles[2];
     setMockRococoFlag(riley.id, true);
     try {
-      // On Setup, where the hub role is changed for everyone else: it reads Rococo Creative, with
-      // no Role select and no account actions.
+      // On Setup, where the hub role is changed for everyone else: it reads Admin, never Rococo,
+      // with no Role select and no account actions.
       const rococoRow = renderWithHub(<PersonPage />, admin, personAt(riley.id, "setup"));
       expect(await screen.findByRole("heading", { name: "Riley Park" })).toBeInTheDocument();
-      expect(await screen.findByText("Rococo Creative")).toBeInTheDocument();
+      expect((await screen.findByText("Role")).nextElementSibling).toHaveTextContent("Admin");
+      expect(screen.queryByText(/rococo/i)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Edit role" })).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Role")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Deactivate|Reactivate|Remove/ })).not.toBeInTheDocument();
@@ -132,7 +134,7 @@ describe("a Rococo admin's person page", () => {
     renderWithHub(<PersonPage />, admin, personAt(riley.id, "setup"));
     await userEvent.click(await screen.findByRole("button", { name: "Edit role" }));
     expect(await screen.findByLabelText("Role")).toBeEnabled();
-    expect(screen.queryByText("Rococo Creative")).not.toBeInTheDocument();
+    expect(screen.queryByText(/rococo/i)).not.toBeInTheDocument();
   });
 });
 
@@ -151,6 +153,8 @@ describe("a signed-off review with nothing scored on it", () => {
       expect(within(bar).getByText("No month locked in")).toBeInTheDocument();
       expect(within(bar).queryByText("Not scored")).not.toBeInTheDocument();
     } finally {
+      // Only an admin reopens a review (0038, 0049); the render above left Robin acting.
+      setActingPerson(rbaAdmin.profile);
       await updateReview(review.id, { status: "in_progress", completed_at: null });
       await deletePillar(gsrPillar.id);
     }

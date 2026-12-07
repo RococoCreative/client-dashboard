@@ -132,16 +132,26 @@ export function gsrGoals(goals: Goal[], reviewId: string): Goal[] {
   return goals.filter((g) => g.scope === "cycle" && g.review_id === reviewId);
 }
 
+// Whether a GSR still open can yet count in a scored review: a GSR counts on the day it is marked
+// done, so only while today, the company's date, is inside the review's period. A November GSR
+// never counts under Q3.
+export function openGsrCanCount(period: { period_start: string; period_end: string }, today: string): boolean {
+  return today >= period.period_start && today <= period.period_end;
+}
+
 // What a scored review reads from the GSRs: those done inside its period, counted when they have a
-// score, then those open now, never counted. Each counted GSR is worth LOCKED_MONTH_TARGET.
+// score, then those open now that can still count (openGsrCanCount), never counted yet. A review
+// signed off passes null for today: it is the record, so it lists nothing live. Each counted GSR is
+// worth LOCKED_MONTH_TARGET.
 export function scoreGsrsInPeriod<T extends GsrFigureRow>(
   period: { period_start: string; period_end: string },
   gsrs: T[],
+  today: string | null,
 ): { gsrs: Array<{ gsr: T; counted: boolean }>; target: number; actual: number } {
   const range = { from: period.period_start, to: period.period_end };
   const listed = [
     ...gsrs.filter((g) => inRange(g.done_on, range)).map((gsr) => ({ gsr, counted: gsr.gsr_score !== null })),
-    ...gsrs.filter(isOpen).map((gsr) => ({ gsr, counted: false })),
+    ...(today !== null && openGsrCanCount(period, today) ? gsrs.filter(isOpen).map((gsr) => ({ gsr, counted: false })) : []),
   ];
   const counted = listed.filter((l) => l.counted);
   return { gsrs: listed, target: counted.length * LOCKED_MONTH_TARGET, actual: counted.reduce((sum, l) => sum + (l.gsr.gsr_score ?? 0), 0) };

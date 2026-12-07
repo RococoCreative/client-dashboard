@@ -366,10 +366,11 @@ select tests.assert(
      from public.reviews where id = tests.id('g_e1')),
   'leader_done: the GSR was not marked done on the company''s date with its score'
 );
+-- Since 0055 a GSR is scored from its goals only: marking it done freezes no rating into it.
 select tests.assert(
-  exists (select 1 from public.review_scores
-           where review_id = tests.id('g_e1') and criterion_id = tests.id('k_rating') and rating = 4),
-  'leader_done: the person''s ratings were not frozen into the GSR'
+  not exists (select 1 from public.review_scores
+               where review_id = tests.id('g_e1') and criterion_id is not null),
+  'leader_done: the person''s ratings were frozen into the GSR'
 );
 select tests.act_as(tests.id('s_mgr'));
 select tests.assert(

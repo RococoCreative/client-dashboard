@@ -126,7 +126,7 @@ export default function DivisionsPanel({ companyId }: { companyId: string }) {
       description="The parts the company splits into, such as regions or offices. Set each person's divisions on their page; someone can work in more than one. With no divisions, the hub shows the company as one."
     >
       {!canChange ? (
-        <p className="mb-3 text-[13px] text-ink-3">Divisions decide who sees whom, so only an owner, Rococo, or an admin who sees every division adds, renames or removes one.</p>
+        <p className="mb-3 text-[13px] text-ink-3">Divisions decide who sees whom, so only an owner or an admin who sees every division adds, renames or removes one.</p>
       ) : null}
       {state.error && !state.data ? <Notice tone="error">{state.error}</Notice> : null}
       {!state.data && !state.error ? <SkeletonRows rows={2} /> : null}

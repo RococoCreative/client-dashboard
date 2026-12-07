@@ -5,7 +5,8 @@
 // person's name opens their profile, where results are entered. The numbers all come from
 // lib/scorecard.ts. The people are the ones the database shows the viewer, so a viewer who sees
 // only some divisions reads the whole as "In your divisions". In a company whose GSRs are on demand
-// (0047), the strip counts the GSRs done in the month instead of the month's GSR reviews.
+// (0047), the strip counts the GSRs done in the month instead of the month's GSR reviews. A count
+// still loading reads "-", and one whose read failed reads "-" under the error, never "0/N".
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import Button from "../../components/ui/Button.tsx";
@@ -234,8 +235,10 @@ export default function ScorecardsPage() {
   const roleName = (id: string | null) => jobRoles.find((r) => r.id === id)?.name ?? null;
   const divisionName = (person: Profile) => (split && person.division_ids.length > 0 ? divisionLabel(person.division_ids, allDivisions) : null);
   const compare = split
-    ? divisionCompareRows({ people, divisions, metrics, entries, month, cycle, reviews: monthReviews.data ?? [], omissions: state.data.omissions, combinedLabel, ...(gsrMonth ? { gsrs: monthGsrs.data } : {}) })
+    ? divisionCompareRows({ people, divisions, metrics, entries, month, cycle, reviews: monthReviews.data, omissions: state.data.omissions, combinedLabel, ...(gsrMonth ? { gsrs: monthGsrs.data } : {}) })
     : [];
+  // A read behind the strip that failed says so, and its figure reads "-" rather than a count.
+  const stripError = split ? monthReviews.error || (gsrMonth ? monthGsrs.error : "") : "";
 
   return (
     <>
@@ -279,6 +282,7 @@ export default function ScorecardsPage() {
 
       {split ? (
         <div className="mb-6">
+          {stripError ? <Notice tone="error" className="mb-3">{stripError}</Notice> : null}
           <DivisionCompare rows={compare} monthLabel={monthLabel(month)} active={activeScope} />
         </div>
       ) : null}

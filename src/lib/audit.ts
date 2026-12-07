@@ -18,6 +18,7 @@ import {
 import { CONNECTORS } from "./connectors.ts";
 import { LINK_GROUP_LABELS } from "./links.ts";
 import { MODULE_LABELS } from "./modules.ts";
+import { THEME_KEYS, clientThemeLabel } from "./theme.ts";
 
 // Each capability's short name for the change log, where a sentence like "Permission for Pay added"
 // has to read well. The Permissions page uses the longer CAPABILITY_LABELS.
@@ -157,7 +158,8 @@ const COLUMNS: Record<string, Record<string, Column>> = {
   companies: {
     modules: { label: "modules", kind: { labels: MODULE_LABELS } },
     slug: { label: "short name", kind: "text" },
-    theme_key: { label: "theme", kind: "text" },
+    // By the theme's label, never its key: a key such as rococo is data, not words for a company.
+    theme_key: { label: "theme", kind: { labels: Object.fromEntries(THEME_KEYS.map((k) => [k, clientThemeLabel(k)])) } },
     name: { label: "name", kind: "text" },
     time_zone: { label: "time zone", kind: "text" },
     wins_home_days: { label: "days a win stays on Home", kind: "text" },
@@ -166,7 +168,7 @@ const COLUMNS: Record<string, Record<string, Column>> = {
   profiles: {
     role: { label: "role", kind: "role" },
     is_active: { label: "active", kind: "flag" },
-    is_rococo_admin: { label: "Rococo staff", kind: "flag" },
+    is_rococo_admin: { label: "hub administrator", kind: "flag" },
     company_id: { label: "company", kind: "company" },
     reports_to: { label: "reports to", kind: "person" },
     job_role_id: { label: "job role", kind: "jobRole" },
@@ -262,7 +264,7 @@ function plainValue(value: unknown, kind: Kind, names: AuditNames): string {
     case "role":
       return ROLE_LABELS[text as keyof typeof ROLE_LABELS] ?? text;
     case "level":
-      return text === "rococo" ? "Rococo only" : (ROLE_LABELS[text as keyof typeof ROLE_LABELS] ?? text);
+      return text === "rococo" ? "Hub administrator only" : (ROLE_LABELS[text as keyof typeof ROLE_LABELS] ?? text);
     case "capability":
       return AUDIT_CAPABILITY_LABELS[text] ?? text.replace(/_/g, " ");
     case "person":

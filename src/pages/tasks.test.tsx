@@ -289,13 +289,13 @@ describe("tasks: Task page", () => {
     expect(screen.queryByText("Campaign")).not.toBeInTheDocument();
   });
 
-  it("names a creator who is not on the company's roster as Hub admin", async () => {
+  it("names a creator who is not on the company's roster as Hub administrator", async () => {
     // The mock stamps created_by with the signed-in persona, the Klasik admin, who is not on RBA's
     // roster: the same position as a Rococo admin who stepped into RBA to assign a task.
     const created = await tasksService.createTask({ company_id: RBA.company.id, title: "Order the site sign", assignee_id: jamie.id });
     renderTask(created.id, rbaAdmin);
     await screen.findByRole("heading", { name: "Order the site sign" });
-    expect(screen.getByText("Assigned by").nextElementSibling).toHaveTextContent("Hub admin");
+    expect(screen.getByText("Assigned by").nextElementSibling).toHaveTextContent(/^Hub administrator$/);
     expect(screen.queryByText("Not on the roster")).not.toBeInTheDocument();
   });
 

@@ -123,7 +123,7 @@ async function openAccess(user: ReturnType<typeof userEvent.setup>, name: string
 const cancelConfirm = (name: string) => screen.getByRole("dialog", { name: `Cancel the invitation for ${name}?` });
 
 describe("holding screen for an account with no company", () => {
-  it("says a Rococo admin places the account, not that an invitation will", async () => {
+  it("says the hub administrator places the account, not that an invitation will", async () => {
     // Invitations are read only when an account is created. Someone whose company was deleted, or
     // who was set to No company, already has one, so another invitation never reaches them.
     ctl.state.me = { ...KLASIK.profiles[1], id: "unplaced-1", email: "left.over@example.com", company_id: null };
@@ -131,7 +131,8 @@ describe("holding screen for an account with no company", () => {
     try {
       render(<App />);
       expect(await screen.findByRole("heading", { name: "Your account is ready" })).toBeInTheDocument();
-      expect(screen.getByText(/left\.over@example\.com/)).toHaveTextContent(/Rococo Creative/);
+      expect(screen.getByText(/left\.over@example\.com/)).toHaveTextContent(/Your hub administrator places an account/);
+      expect(screen.getByText(/left\.over@example\.com/).textContent).not.toMatch(/rococo/i);
       expect(screen.queryByText(/send you an invitation/)).not.toBeInTheDocument();
     } finally {
       ctl.state.me = null;
@@ -192,7 +193,9 @@ describe("people", () => {
       const name = await screen.findByText("Robin Account");
       const row = name.closest("tr") as HTMLElement;
       expect(within(row).queryByRole("combobox")).not.toBeInTheDocument();
-      expect(within(row).getByText("Rococo Creative")).toBeInTheDocument();
+      // An Admin by name, never a Rococo badge; their address is theirs and shows as anyone's does.
+      expect(within(row).getByText("Admin")).toBeInTheDocument();
+      expect(within(row).queryByText("Rococo Creative")).not.toBeInTheDocument();
       // Their access is Rococo's, so the row offers no Access to open.
       expect(within(row).queryByRole("button")).not.toBeInTheDocument();
       roster.unmount();

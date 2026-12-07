@@ -16,8 +16,8 @@
 // own once it is done.
 //
 // Arriving from a start that found two GSRs open already (useStartGsr, router state atLimit), the
-// page says so once: which GSR to close first, where to do it, or, for the person themself, that
-// their manager does it. Arriving from a start that landed on today's GSR, already done (router
+// page says so once: which GSR to close first, where to do it, or, for the person themself, who
+// does it. Arriving from a start that landed on today's GSR, already done (router
 // state doneToday), it says a new one can be started tomorrow. The state is taken off the address
 // as it is read, so a reload, a later visit or a Back to it does not say it again.
 //
@@ -43,7 +43,7 @@ import SkeletonRows from "../../components/ui/SkeletonRows.tsx";
 import { useHub } from "../../context/HubContext.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { hasModule } from "../../lib/modules.ts";
-import { ledBy } from "../../lib/people.ts";
+import { hasFullScope, leaderAbove, ledBy, signedOffLine } from "../../lib/people.ts";
 import { assertInCompany } from "../../lib/tenancy.ts";
 import { monthOf } from "../../lib/scorecard.ts";
 import { gsrGoals, isOpen, previousGsr } from "../../lib/gsr/onDemand.ts";
@@ -76,11 +76,12 @@ type ArrivalNotice = "atLimit" | "doneToday";
 
 // The notice for a GSR opened at the limit: the other open GSR is the one to close first. It is
 // closed right here when the Last GSR panel is showing it; otherwise the notice links to it. The
-// person themself hears only that their manager closes it, since they never close their own.
-function LimitNotice({ gsr, personGsrs, last, personName, isOwn }: { gsr: Gsr; personGsrs: Gsr[]; last: Gsr | null; personName: string; isOwn: boolean }) {
+// person themself hears only who closes it (their manager, or the hub administrator when nobody in
+// the company is above them), since they never close their own.
+function LimitNotice({ gsr, personGsrs, last, personName, isOwn, closer }: { gsr: Gsr; personGsrs: Gsr[]; last: Gsr | null; personName: string; isOwn: boolean; closer: string }) {
   const earlier = personGsrs.filter((g) => g.id !== gsr.id && isOpen(g)).sort((a, b) => a.started_on.localeCompare(b.started_on) || a.created_at.localeCompare(b.created_at))[0];
   if (!earlier) return null;
-  if (isOwn) return <Notice className="mb-4">You already have two GSRs open. Your manager marks the earlier one done first.</Notice>;
+  if (isOwn) return <Notice className="mb-4">{`You already have two GSRs open. ${closer} marks the earlier one done first.`}</Notice>;
   const said = `${personName.split(" ")[0]} already has two GSRs open. Mark the earlier one done first.`;
   if (earlier.id === last?.id) return <Notice className="mb-4">{`${said} You can do it here, in Last GSR.`}</Notice>;
   return (
@@ -174,7 +175,11 @@ export default function GsrPage() {
   // (never themself), as the reviews delete policies hold it (0038, 0047).
   const canDelete = (isAdmin && (open || !isOwn)) || leads;
   const required = pillars.find((p) => p.scoring_type === "gsr_goals" && p.is_active)?.required_goals ?? null;
-  const markedBy = gsr.reviewer_id ? (names.get(gsr.reviewer_id) ?? (gsr.reviewer_id === profile.id && profile.is_rococo_admin ? "Rococo" : "someone no longer listed")) : null;
+  const markedBy = signedOffLine("Marked done", gsr.reviewer_id, names, people);
+  // Who closes the person's own GSRs, for the line they read instead of Mark done: someone who leads
+  // them, or the hub administrator when nobody in the company does (an owner alone at the top,
+  // often). Judged only by a viewer who sees the whole company; anyone else has someone above them.
+  const closer = isOwn && hasFullScope(profile) && !leaderAbove(profile, people) ? "Your hub administrator" : "Your manager";
   // The GSR before this one, however long ago and whatever its state.
   const last = previousGsr(personGsrs, gsr);
   const back = isOwn ? { to: "/my/gsr", label: "My GSR" } : { to: `/people/${gsr.employee_id}/gsr`, label: personName };
@@ -230,10 +235,10 @@ export default function GsrPage() {
             <span className="text-ink">{personName}</span>
             {employee?.title ? <span>{employee.title}</span> : null}
             <Badge tone={open ? "info" : "success"}>{open ? "In progress" : `Done ${formatDate(gsr.done_on)}`}</Badge>
-            {/* A stored score always shows; who marked it done only when that is known (a GSR
-                carried over from a past month may have no reviewer). */}
+            {/* A stored score always shows; Marked done when someone is stamped (a GSR carried
+                over from a past month may have no reviewer), by name when the company knows them. */}
             {!open && (gsr.gsr_score !== null || markedBy) ? (
-              <span className="tnum text-ink-3">{[gsr.gsr_score !== null ? `${gsr.gsr_score}%` : null, markedBy ? `Marked done by ${markedBy}` : null].filter(Boolean).join(" · ")}</span>
+              <span className="tnum text-ink-3">{[gsr.gsr_score !== null ? `${gsr.gsr_score}%` : null, markedBy].filter(Boolean).join(" · ")}</span>
             ) : null}
           </span>
         }
@@ -255,12 +260,14 @@ export default function GsrPage() {
               </Button>
             )
           ) : isOwn && open ? (
-            <p className="max-w-xs text-[12.5px] leading-snug text-ink-3">Your manager marks this GSR done.</p>
+            <p className="max-w-xs text-[12.5px] leading-snug text-ink-3">
+              {`${closer} marks this GSR done.`}
+            </p>
           ) : null
         }
       />
 
-      {notice?.for === gsr.id && notice.kind === "atLimit" ? <LimitNotice gsr={gsr} personGsrs={personGsrs} last={last} personName={personName} isOwn={isOwn} /> : null}
+      {notice?.for === gsr.id && notice.kind === "atLimit" ? <LimitNotice gsr={gsr} personGsrs={personGsrs} last={last} personName={personName} isOwn={isOwn} closer={closer} /> : null}
       {notice?.for === gsr.id && notice.kind === "doneToday" ? (
         <Notice className="mb-4">
           {isOwn ? "Your GSR for today is already done. A new one can be started tomorrow." : `${personName.split(" ")[0]}'s GSR for today is already done. A new one can be started tomorrow.`}
@@ -286,6 +293,8 @@ export default function GsrPage() {
             required={required}
             canClose={canClose}
             canEdit={canWork}
+            busy={busy}
+            onBusy={setBusy}
             onGoals={(update) => setData((prev) => ({ ...prev, goals: update(prev.goals) }))}
             onClosed={(next) => setData((prev) => ({ ...prev, personGsrs: prev.personGsrs.map((g) => (g.id === next.id ? next : g)) }))}
             onError={setError}
