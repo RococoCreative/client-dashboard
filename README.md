@@ -120,12 +120,14 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
 - **Not applied yet:** `0032_sync_schedule`, which waits on its two Vault entries
   (`sync_cron_secret` and `sync_function_url`) and the Google keys. It does not depend on `0035`.
   So `0001` to `0054` are not all live; `0032` is the gap. The next free number is `0056`.
-- **Written, not applied yet:** `0055_gsr_integrity` (the GSR QA fixes: a locked or omitted month's
+- **Applied 2026-12-07 (pasted in the SQL editor, checked live):** `0055_gsr_integrity` (the GSR QA fixes: a locked or omitted month's
   goals hold whatever `employee_id` a request sends, ratings freeze into scored reviews only and
   also when a review is inserted complete, a cycle stays in its company and keeps its cadence and
   dates once it holds a signed-off review, an open cycle review keeps its person and cycle, a line
   item names only its own company's pillar and criterion). Paste after `0054`. It leaves the rating
-  rows already frozen into locked GSR months where they are.
+  rows already frozen into locked GSR months where they are. Live: the cycle company pin, the
+  `employee_id in (v_whose, v_was)` lock check, the insert-or-update rating freeze and the trigger
+  depth guard are all in place.
 - **Applied 2026-11-24 (pasted in the SQL editor, checked live):** `0051_rococo_admins` and
   `0052_connection_secrets` (see Applying security hardening). The one Rococo admin is on the
   list and active; `connection_pending` is not readable by signed-in users; no provider
@@ -242,7 +244,8 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   the managers they report to up the chain, the admins over them, Rococo), which the person's
   Overview relies on. Live, `sop_signoffs` carries exactly its read policy and the self sign-off
   insert policy. It only replaces one policy and depends on `0053`.
-- **Next free number:** `0055`.
+- **Applied 2026-12-07:** `0055_gsr_integrity` (see above).
+- **Next free number:** `0056`.
 
 Two sessions working at once is how numbers collide. Before writing a migration, check this
 list and the open branches, take the next free number, and add it here in the same change.
