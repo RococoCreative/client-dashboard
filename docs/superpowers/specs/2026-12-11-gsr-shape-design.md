@@ -35,12 +35,16 @@ GSR · Jamie Fox · Dec 11
   pulled into each GSR automatically when the GSR starts, at 0%. They are scored fresh each GSR: the
   next GSR gets new copies at 0%, whatever the last one reached. They carry their own **role score**.
 - **Profile goals.** The person's yearly goals for the year the GSR falls in (`goals.scope = 'year'`)
-  show on the GSR for the conversation. They are never scored on the GSR. Their progress can be
-  updated in place from the GSR page and saves to the yearly goal itself.
-- **The period's blanks.** Exactly as many blanks as the company's "goals each GSR requires"
-  setting (`gsr_pillars.required_goals`, 1 to 5, already configured per company). No extra or stretch
-  goals. The month's focus topic shows for reference only: it no longer sets goal #1. An empty blank
-  counts 0%. These make the **GSR score**.
+  show on the GSR for the conversation, live (their progress today, not a snapshot). They are never
+  scored on the GSR. Their progress can be updated in place from the GSR page by the person, anyone who
+  leads them, or an admin who manages them, and saves to the yearly goal itself. This widens the
+  database rule for leaders to a yearly goal's progress only; its private steps and notes stay owner
+  only (0021).
+- **The period's blanks.** Exactly as many blanks as the company's goals-per-GSR setting (1 to 5),
+  fixed on each GSR when it starts. No extra or stretch goals. Blanks take work goals only
+  (professional); personal goals are not offered in a blank and live on the profile as yearly goals.
+  The month's focus topic shows for reference only: it no longer sets goal #1. An empty blank counts
+  0%. These make the **GSR score**.
 - **Two scores, never mixed on the GSR.** Role score = the average completion of the GSR's role
   goals. GSR score = the average completion over the blanks (sum of the filled blanks' completion,
   each 0 to 100, divided by the blank count). Both locked in when the GSR is closed (a month locked by
@@ -105,14 +109,36 @@ GSR · Jamie Fox · Dec 11
 - **B. A separate per-GSR table for role-goal scores.** Cleaner separation, but role goals would need
   their own editor, notes, lock and privacy rules: twice the surface to keep safe. Declined.
 
+## Decided after the builder check (owner, 2026-12-11)
+
+- Leaders may update a led person's yearly goal progress from the GSR (progress only).
+- Blanks take work goals only; personal goals are not offered in a blank.
+
 ## Calls made in the conversation (the owner can correct)
 
 - A person with no job role, or a role with no active goals: no role section on that GSR; its role
   score is null, and that GSR sits out of a review's Role goals section.
-- Period goals keep their kind labels (professional, personal) as descriptions; "role" is no longer
-  chosen by hand for a period goal.
-- Profile goals edited on the GSR: progress in place; steps and notes stay private to the owner.
-- "Aggregate" in reviews means the plain average of the closed GSRs' scores in the period.
+- Period goals are professional; "role" is never chosen by hand for a period goal.
+- "Aggregate" in reviews means the plain average of the closed GSRs' scores in the period; a period
+  with no closed GSR sits out of that review rather than counting as 0.
+- **The blank count is a company setting**, not the Monthly GSRs pillar's: a company sets how many
+  goals each GSR has (1 to 5, default 2) on GSRs Setup, whether or not its reviews score GSRs (Kingdom
+  has no Monthly GSRs pillar today and still gets blanks). 0056 seeds it from each company's active
+  pillar's `required_goals`. The count is stamped on each GSR when it starts, so changing the setting
+  affects new GSRs only and never moves an open GSR's score. Both scores are locked whether or not a
+  review section reads them.
+- **Role goals on a new-shape GSR are fixed**: nobody retitles or deletes one from the GSR; their
+  completion, steps and notes are worked as usual. To change them, change the job role. A role goal
+  added to the job role while a GSR is open is offered on that GSR as "add the new role goal"; one
+  removed from the job role stays on the GSR it was filed into.
+- **Switch-over marker**: on periods, the month decides: a month whose `period_start` is on or after
+  the day 0056 is applied (including months already created in advance) uses the new shape, the
+  month in progress finishes under today's rules for everyone in it. On demand, each GSR decides: one
+  started after 0056 is applied uses the new shape.
+- **Carry forward** stays: a carried goal fills an empty blank and is refused when the blanks are
+  full. Role goals are never carried; each GSR gets them fresh.
+- **Where the role score shows**: everywhere a GSR score shows today (profile, Home, the GSR log, the
+  cycle page, the team figures and Scorecards), beside the GSR score, never merged with it.
 
 ## Left to the builder
 
