@@ -1,7 +1,21 @@
 # The GSR shape: last GSR, role goals, profile goals, and the period's goals
 
-Design, agreed with the owner 2026-12-07 to 2026-12-14. Global: all three companies (Klasik and
-Kingdom run GSRs by month, RBA on demand) share the shape; what differs between them stays data.
+Design, approved by the owner 2026-12-16. One shape in code for all three companies (Klasik and
+Kingdom run GSRs by month, RBA on demand); each company is switched onto it by a setting, rolled out
+to RBA and Kingdom first and to Klasik later, once Klasik approves.
+
+## Rollout (owner, 2026-12-16)
+
+- A company setting chooses the GSR shape: today's ("classic", the default every company keeps until
+  switched) or this one ("meeting"). It is data, never a branch on a company (rule 12), and like the
+  GSR format (`gsr_mode`, 0047) it is changed only by hand in the database, never from a screen or by
+  a signed-in account. The database stamps when a company was switched.
+- Go-live: once the app and 0056 ship, RBA and Kingdom are switched by a one-line SQL update the owner
+  pastes (given with the release). Klasik stays classic until the owner switches it after Klasik's
+  approval, with the same one line.
+- Switching a company applies the switch-over rule below from the moment it is switched: its GSRs
+  started afterwards (on demand) and its months starting on or after that day (on periods) use the
+  new shape; open ones finish as they began. Switching back is not offered (it is a hand edit only).
 
 ## Intent and why
 
@@ -92,7 +106,7 @@ GSR · Jamie Fox · Dec 11
 - Changing who may lock, mark done, reopen or delete a GSR, or the self-scoring rule (owner kept it).
 - Changing ratings, deliverables, KPIs or compensation.
 - Rescoring any closed GSR or signed-off review.
-- Letting a company opt out of the shape (it is the shape for all three).
+- A screen to switch a company's shape (it is a hand edit in the database, like the GSR format).
 
 ## Anti-goals
 
@@ -143,9 +157,10 @@ GSR · Jamie Fox · Dec 11
   added to the job role while a GSR is open is offered on that GSR as "add the new role goal"; one
   removed from the job role stays on the GSR it was filed into.
 - **Switch-over marker**: on periods, the month decides: a month whose `period_start` is on or after
-  the day 0056 is applied (including months already created in advance) uses the new shape, the
-  month in progress finishes under today's rules for everyone in it. On demand, each GSR decides: one
-  started after 0056 is applied uses the new shape.
+  the day the company was switched (including months already created in advance) uses the new shape;
+  the month in progress finishes under today's rules for everyone in it. On demand, each GSR decides:
+  one started after the company was switched uses the new shape. A company never switched (Klasik for
+  now) is untouched.
 - **Carry forward**: a missed period goal from the last GSR can be carried in as a new period goal at
   0%. Role goals are never carried; each GSR gets them fresh.
 - **The last GSR** for an old-shape previous GSR shows its goals and its one stored score as they
