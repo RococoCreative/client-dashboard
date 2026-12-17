@@ -154,8 +154,11 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   admins manage connections, Google Sheets and the sync routes, the Phase 2 multi-day schedule
   (`sync_weekdays`), the catalog's `POST /status` route, and the security hardening (sealed
   tokens, connect then confirm, no-store). `TOKEN_ENCRYPTION_KEY` and `CONNECTIONS_STATE_SECRET`
-  are set. Google Sheets and the hourly sync answer "not set up yet" until `GOOGLE_CLIENT_ID`,
-  `GOOGLE_CLIENT_SECRET` and `SYNC_CRON_SECRET` are set and `0032` is applied.
+  are set. As of 2026-12-17 Google Sheets is on: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and
+  `SYNC_CRON_SECRET` are set, the two Vault entries exist, `0032` is applied (`hub-sync-tick`,
+  minute 7 of every hour) and a first Google sign-in went through end to end. The Google Cloud
+  app is in production and not yet verified, so Google shows its unverified notice and the
+  function's address in place of the app's name until branding and data access are reviewed.
 - **The `notify` Edge Function** is deployed with the gateway's JWT check on. It reads the
   secrets `RESEND_API_KEY`, `TASKS_FROM_EMAIL` and `APP_URL`, and answers "Task emails are not
   set up yet." until all three are set. Live is version 10 (version 8 was deployed 2026-11-24 with
