@@ -44,6 +44,7 @@ vi.mock("../services/sopSignoffs.ts", () => import("../test/mocks/sopSignoffs.ts
 vi.mock("../services/sops.ts", () => import("../test/mocks/sops.ts"));
 vi.mock("../services/storage.ts", () => import("../test/mocks/storage.ts"));
 vi.mock("../services/sync.ts", () => import("../test/mocks/sync.ts"));
+vi.mock("../services/reports.ts", () => import("../test/mocks/reports.ts"));
 vi.mock("../services/tasks.ts", () => import("../test/mocks/tasks.ts"));
 vi.mock("../services/wins.ts", () => import("../test/mocks/wins.ts"));
 

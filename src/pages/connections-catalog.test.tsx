@@ -16,6 +16,7 @@ vi.mock("../services/externalLinks.ts", () => import("../test/mocks/externalLink
 vi.mock("../services/directory.ts", () => import("../test/mocks/directory.ts"));
 // Settings' other panels, for the test that renders the whole tab.
 vi.mock("../services/sync.ts", () => import("../test/mocks/sync.ts"));
+vi.mock("../services/reports.ts", () => import("../test/mocks/reports.ts"));
 vi.mock("../services/companies.ts", () => import("../test/mocks/companies.ts"));
 vi.mock("../services/audit.ts", () => import("../test/mocks/audit.ts"));
 

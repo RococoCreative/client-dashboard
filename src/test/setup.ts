@@ -14,6 +14,7 @@ import { resetMockConnections, resetMockConnectorSetup } from "./mocks/connectio
 import { resetMockConnectorRequests } from "./mocks/connectorRequests.ts";
 import { resetMockGsrs } from "./mocks/gsrOnDemand.ts";
 import { resetMockInvitationEmail } from "./mocks/invitations.ts";
+import { resetMockReports } from "./mocks/reports.ts";
 import { resetMockRococoAdmins } from "./mocks/rococoAdmins.ts";
 import { setActingPerson } from "./actingPerson.ts";
 
@@ -29,6 +30,7 @@ afterEach(() => {
   resetMockConnectorRequests();
   resetMockConnections();
   resetMockConnectorSetup();
+  resetMockReports();
   resetMockGsrs();
   resetMockInvitationEmail();
   resetMockRococoAdmins();

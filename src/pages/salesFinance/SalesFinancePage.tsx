@@ -1,10 +1,12 @@
 // Sales & Finance reporting for a company with data sources on. Its reports are read from the
 // company's own spreadsheets and QuickBooks, never typed in by hand: each source that feeds a
 // report shows its state and its read-only values, and until one is defined the card says what
-// it is waiting on and shows no figure. Below them sit the company's links to its own outside
+// it is waiting on and shows no figure. Above them sits the dashboard the company's admins build
+// for themselves from the same connected sources (ReportDashboard). Below them sit the company's links to its own outside
 // tools for this section, when it keeps any.
 import { Link } from "react-router-dom";
 import ExternalLinksList from "../../components/links/ExternalLinksList.tsx";
+import ReportDashboard from "../../components/reports/ReportDashboard.tsx";
 import ScaffoldCard from "../../components/scaffold/ScaffoldCard.tsx";
 import SourcePanel from "../../components/sync/SourcePanel.tsx";
 import PageHeader from "../../components/ui/PageHeader.tsx";
@@ -37,6 +39,7 @@ export default function SalesFinancePage() {
       <PageHeader eyebrow={company!.name} title="Sales & Finance" description="Sales and financial reporting read from the company's own sources. Nothing here is typed in by hand." />
       <Tabs items={SALES_FINANCE_TABS} />
       <div className="space-y-6">
+        <ReportDashboard companyId={company!.id} />
         <SourcePanel companyId={company!.id} companyTimeZone={company!.time_zone} targetModule="sales_reporting" scaffold={salesScaffold} />
         <SourcePanel companyId={company!.id} companyTimeZone={company!.time_zone} targetModule="financial_reporting" scaffold={financialScaffold} />
       </div>

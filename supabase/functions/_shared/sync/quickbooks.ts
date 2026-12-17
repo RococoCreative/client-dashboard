@@ -25,6 +25,22 @@ const RECONNECT = "Connect QuickBooks again in Settings.";
 const EXPIRED = `QuickBooks sign-in has expired. ${RECONNECT}`;
 const NO_ANSWER = "QuickBooks did not answer. Try again later.";
 const NO_COMPANY = `QuickBooks did not say which company is connected. ${RECONNECT}`;
+const REFUSED_SIGN_IN = `QuickBooks refused the sign-in. ${RECONNECT}`;
+const REFUSED_ACCESS = "QuickBooks refused access to these records.";
+const SLOW_DOWN = "QuickBooks asked us to slow down. Try again in a few minutes.";
+const NOT_SAVED = `The new QuickBooks sign-in could not be saved. ${RECONNECT}`;
+
+// Every line a QuickBooks read can throw, by name, so a caller that shows its own wording for each
+// (custom reports, _shared/reports/errors.ts) matches on the line and never on a guess.
+export const QBO_LINES = {
+  expired: EXPIRED,
+  noAnswer: NO_ANSWER,
+  noCompany: NO_COMPANY,
+  refusedSignIn: REFUSED_SIGN_IN,
+  refusedAccess: REFUSED_ACCESS,
+  slowDown: SLOW_DOWN,
+  notSaved: NOT_SAVED,
+} as const;
 
 // A fetch that throws never reaches the caller as itself: its message can quote the request URL,
 // and the URL holds the company id.
@@ -77,6 +93,36 @@ export function projectEntities(entities: Record<string, unknown>[], fieldMap: F
 export interface QboClientDeps { fetch: typeof fetch; environment: QboEnvironment; realmId: string; accessToken: string }
 
 // The only call this file makes to the accounting API.
+// One GET against the company's books, answered as a JSON object or a fixed line.
+async function qboGet(deps: QboClientDeps, pathAndQuery: string): Promise<Record<string, unknown>> {
+  const url = `${qboApiBase(deps.environment)}/v3/company/${encodeURIComponent(deps.realmId)}/${pathAndQuery}`;
+  const response = await call(deps, url, { method: "GET", headers: { Authorization: `Bearer ${deps.accessToken}`, Accept: "application/json" } });
+  if (response.status === 401) throw new SyncError(REFUSED_SIGN_IN);
+  if (response.status === 403) throw new SyncError(REFUSED_ACCESS);
+  if (response.status === 429) throw new SyncError(SLOW_DOWN);
+  if (!response.ok) throw new SyncError(NO_ANSWER);
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new SyncError(NO_ANSWER);
+  }
+  if (!isRecord(body)) throw new SyncError(NO_ANSWER);
+  return body;
+}
+
+export type QboReportName = "ProfitAndLoss" | "BalanceSheet";
+
+// One of QuickBooks' own summary reports, read with a GET for a custom report component. The
+// report is one of two literals and every parameter is built by the hub (dates and a column
+// rule), never text from a person. The answer is the report as QuickBooks shapes it.
+export async function fetchQboReport(deps: QboClientDeps, report: QboReportName, params: Record<string, string>): Promise<Record<string, unknown>> {
+  const q = new URLSearchParams({ ...params, minorversion: String(QBO_MINOR_VERSION) });
+  const body = await qboGet(deps, `reports/${report}?${q.toString()}`);
+  if ("Fault" in body) throw new SyncError(NO_ANSWER);
+  return body;
+}
+
 export function createQboClient(deps: QboClientDeps): { query(sql: string, start: number, max: number): Promise<Record<string, unknown>[]> } {
   return {
     async query(sql, start, max) {
@@ -84,19 +130,7 @@ export function createQboClient(deps: QboClientDeps): { query(sql: string, start
         throw new SyncError("The QuickBooks page is out of range.");
       }
       const q = encodeURIComponent(`${sql} startposition ${start} maxresults ${max}`);
-      const url = `${qboApiBase(deps.environment)}/v3/company/${encodeURIComponent(deps.realmId)}/query?query=${q}&minorversion=${QBO_MINOR_VERSION}`;
-      const response = await call(deps, url, { method: "GET", headers: { Authorization: `Bearer ${deps.accessToken}`, Accept: "application/json" } });
-      if (response.status === 401) throw new SyncError(`QuickBooks refused the sign-in. ${RECONNECT}`);
-      if (response.status === 403) throw new SyncError("QuickBooks refused access to these records.");
-      if (response.status === 429) throw new SyncError("QuickBooks asked us to slow down. Try again in a few minutes.");
-      if (!response.ok) throw new SyncError(NO_ANSWER);
-      let body: unknown;
-      try {
-        body = await response.json();
-      } catch {
-        throw new SyncError(NO_ANSWER);
-      }
-      if (!isRecord(body)) throw new SyncError(NO_ANSWER);
+      const body = await qboGet(deps, `query?query=${q}&minorversion=${QBO_MINOR_VERSION}`);
       if ("Fault" in body) throw new SyncError("QuickBooks could not run the query.");
       // An answer with no QueryResponse at all is not an empty page: reading it as one would
       // replace the company's last good data with nothing.
@@ -118,7 +152,7 @@ function entityOf(config: unknown): QboEntity | null {
 // checked before anything is called. A token within five minutes of expiry, or with none on file,
 // is refreshed and the new pair saved before anything reads: QuickBooks retires the old refresh
 // token as soon as it issues a new one, so a pair that is not saved is a sign-in lost.
-async function accessToken(deps: QuickBooksDeps, connectionId: string): Promise<{ token: string; realmId: string }> {
+export async function quickBooksAccess(deps: QuickBooksDeps, connectionId: string): Promise<{ token: string; realmId: string }> {
   const old = await deps.tokens.load(connectionId);
   const realmId = old.accountId;
   if (typeof realmId !== "string" || !realmId.trim()) throw new SyncError(NO_COMPANY);
@@ -155,7 +189,7 @@ async function accessToken(deps: QuickBooksDeps, connectionId: string): Promise<
   } catch (err) {
     // A reconnect or disconnect in between is not a lost sign-in: the connection holds its newer one.
     if (err instanceof SyncError && err.message === CONNECTION_CHANGED) throw err;
-    throw new SyncError(`The new QuickBooks sign-in could not be saved. ${RECONNECT}`);
+    throw new SyncError(NOT_SAVED);
   }
   return { token: next.accessToken, realmId };
 }
@@ -166,7 +200,7 @@ export function createQuickBooksAdapter(deps: QuickBooksDeps): ProviderAdapter {
     async read(source, connection) {
       const entity = entityOf(source.config);
       if (!entity) throw new SyncError("This source is not set up for QuickBooks.");
-      const { token, realmId } = await accessToken(deps, connection.id);
+      const { token, realmId } = await quickBooksAccess(deps, connection.id);
       const client = createQboClient({ fetch: deps.fetch, environment: deps.environment, realmId, accessToken: token });
       // The entity is one of two literals, never text from a person.
       const sql = `select * from ${entity} orderby Id`;

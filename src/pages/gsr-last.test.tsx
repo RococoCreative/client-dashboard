@@ -34,6 +34,7 @@ vi.mock("../services/audit.ts", () => import("../test/mocks/audit.ts"));
 vi.mock("../services/projects.ts", () => import("../test/mocks/projects.ts"));
 vi.mock("../services/wins.ts", () => import("../test/mocks/wins.ts"));
 vi.mock("../services/sync.ts", () => import("../test/mocks/sync.ts"));
+vi.mock("../services/reports.ts", () => import("../test/mocks/reports.ts"));
 vi.mock("../services/externalLinks.ts", () => import("../test/mocks/externalLinks.ts"));
 vi.mock("../services/focusTopics.ts", () => import("../test/mocks/focusTopics.ts"));
 vi.mock("../services/scorecards.ts", () => import("../test/mocks/scorecards.ts"));

@@ -1074,3 +1074,29 @@ export interface Win {
   archived_at: string | null; created_by: string | null; updated_by: string | null;
   created_at: string; updated_at: string;
 }
+
+// Custom reports
+// A figure or chart a company's admins built on the Reporting page from a connected source
+// (0056). The row is the whole definition: what is drawn, which connection it reads, what it
+// reads there, how it is formatted and where it sits. The shapes a read works with live in
+// supabase/functions/_shared/reports/types.ts, shared with the connections function.
+export type { VizType, ReportProvider, SheetsRef, QuickBooksRef, SourceRef, ReportData, ReportResult, ReportErrorCode, SeriesPoint, TableCell } from "../../supabase/functions/_shared/reports/types.ts";
+export type ReportFormat = "number" | "currency" | "percent";
+export interface ReportOptions {
+  format?: ReportFormat;
+}
+export interface ReportComponent {
+  id: string;
+  company_id: string;
+  connection_id: string;
+  provider: import("../../supabase/functions/_shared/reports/types.ts").ReportProvider;
+  title: string;
+  viz_type: import("../../supabase/functions/_shared/reports/types.ts").VizType;
+  source_ref: import("../../supabase/functions/_shared/reports/types.ts").SourceRef;
+  options: ReportOptions;
+  position: number;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}

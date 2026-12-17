@@ -17,6 +17,24 @@ const SPREADSHEET_ID = /^[A-Za-z0-9_-]+$/;
 const TAB_NOT_FOUND = "That tab was not found in the spreadsheet. It may have been deleted.";
 const NO_ANSWER = "Google Sheets did not answer. Try again later.";
 const EXPIRED = "Google sign-in has expired or was removed. Connect Google Sheets again in Settings.";
+const NO_REFRESH = "Google did not leave a way to stay signed in. Disconnect Google Sheets in Settings and connect it again.";
+const REFUSED = "Google refused access to that spreadsheet. Check that the connected Google account can open it.";
+const NOT_FOUND = "That spreadsheet was not found. Check the link.";
+const SLOW_DOWN = "Google asked us to slow down. Try again in a few minutes.";
+const BAD_ID = "That spreadsheet id is not valid. Paste the Google Sheets link again.";
+
+// Every line this file can throw, by name, so a caller that shows its own wording for each
+// (custom reports, _shared/reports/errors.ts) matches on the line and never on a guess.
+export const GOOGLE_LINES = {
+  tabNotFound: TAB_NOT_FOUND,
+  noAnswer: NO_ANSWER,
+  expired: EXPIRED,
+  noRefresh: NO_REFRESH,
+  refused: REFUSED,
+  notFound: NOT_FOUND,
+  slowDown: SLOW_DOWN,
+  badId: BAD_ID,
+} as const;
 
 // access_type=offline and prompt=consent make Google return a refresh token on every connect.
 export function googleAuthorizeUrl(args: { clientId: string; redirectUri: string; state: string }): string {
@@ -136,7 +154,7 @@ async function accessToken(deps: GoogleDeps, connectionId: string): Promise<stri
   const old = await deps.tokens.load(connectionId);
   const now = deps.now().getTime();
   if (old.accessExpiresAt !== null && Date.parse(old.accessExpiresAt) - now > REFRESH_MARGIN_MS) return old.accessToken;
-  if (!old.refreshToken) throw new SyncError("Google did not leave a way to stay signed in. Disconnect Google Sheets in Settings and connect it again.");
+  if (!old.refreshToken) throw new SyncError(NO_REFRESH);
   const response = await call(deps, TOKEN_URL, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
@@ -162,9 +180,9 @@ async function accessToken(deps: GoogleDeps, connectionId: string): Promise<stri
 
 async function sheetsGet(deps: GoogleDeps, token: string, url: string): Promise<unknown> {
   const response = await call(deps, url, { method: "GET", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
-  if (response.status === 401 || response.status === 403) throw new SyncError("Google refused access to that spreadsheet. Check that the connected Google account can open it.");
-  if (response.status === 404) throw new SyncError("That spreadsheet was not found. Check the link.");
-  if (response.status === 429) throw new SyncError("Google asked us to slow down. Try again in a few minutes.");
+  if (response.status === 401 || response.status === 403) throw new SyncError(REFUSED);
+  if (response.status === 404) throw new SyncError(NOT_FOUND);
+  if (response.status === 429) throw new SyncError(SLOW_DOWN);
   if (!response.ok) throw new SyncError(NO_ANSWER);
   try {
     return await response.json();
@@ -174,7 +192,7 @@ async function sheetsGet(deps: GoogleDeps, token: string, url: string): Promise<
 }
 
 function checkSpreadsheetId(spreadsheetId: string): void {
-  if (!SPREADSHEET_ID.test(spreadsheetId)) throw new SyncError("That spreadsheet id is not valid. Paste the Google Sheets link again.");
+  if (!SPREADSHEET_ID.test(spreadsheetId)) throw new SyncError(BAD_ID);
 }
 
 function metadata(deps: GoogleDeps, token: string, spreadsheetId: string): Promise<unknown> {
@@ -182,11 +200,17 @@ function metadata(deps: GoogleDeps, token: string, spreadsheetId: string): Promi
   return sheetsGet(deps, token, `${SHEETS_API}/${spreadsheetId}?fields=${fields}`);
 }
 
-// Unformatted values, so numbers stay numbers and dates stay serials for the parser.
-async function values(deps: GoogleDeps, token: string, spreadsheetId: string, range: string): Promise<CellValue[][]> {
-  const q = new URLSearchParams({ ranges: range, valueRenderOption: "UNFORMATTED_VALUE", dateTimeRenderOption: "SERIAL_NUMBER", majorDimension: "ROWS" });
+// Several ranges in one call, answered in the order asked. Unformatted keeps numbers as numbers
+// and dates as serials for a parser; formatted gives each cell as the person sees it in the sheet.
+async function batchValues(deps: GoogleDeps, token: string, spreadsheetId: string, ranges: string[], render: "UNFORMATTED_VALUE" | "FORMATTED_VALUE"): Promise<CellValue[][][]> {
+  const q = new URLSearchParams({ valueRenderOption: render, dateTimeRenderOption: "SERIAL_NUMBER", majorDimension: "ROWS" });
+  for (const range of ranges) q.append("ranges", range);
   const body = (await sheetsGet(deps, token, `${SHEETS_API}/${spreadsheetId}/values:batchGet?${q.toString()}`)) as { valueRanges?: Array<{ values?: CellValue[][] }> } | null;
-  return body?.valueRanges?.[0]?.values ?? [];
+  return ranges.map((_, i) => body?.valueRanges?.[i]?.values ?? []);
+}
+
+async function values(deps: GoogleDeps, token: string, spreadsheetId: string, range: string): Promise<CellValue[][]> {
+  return (await batchValues(deps, token, spreadsheetId, [range], "UNFORMATTED_VALUE"))[0];
 }
 
 function isSheetsConfig(config: unknown): config is SheetsSourceConfig {
@@ -228,5 +252,34 @@ export function createGoogleSheetsAdapter(deps: GoogleDeps): ProviderAdapter {
       const rows = await values(deps, token, config.spreadsheet_id, sheetRange(title, config.range));
       return valuesToRawTable(rows, config);
     },
+  };
+}
+
+export interface TabRanges { title: string; tabs: Array<{ gid: number; title: string }>; tab: { gid: number; title: string }; values: CellValue[][][] }
+
+// One tab's cells for several ranges at once, for a reader that is not a sync (a custom report, the
+// cell picker). gid null means the spreadsheet's first tab. The tab is found by gid, so a renamed
+// tab keeps working and a deleted one is named as not found. Two GETs, nothing else.
+export async function readTabRanges(
+  deps: GoogleDeps,
+  connection: ConnectionRef,
+  spreadsheetId: string,
+  gid: number | null,
+  ranges: string[],
+  render: "UNFORMATTED_VALUE" | "FORMATTED_VALUE" = "UNFORMATTED_VALUE",
+): Promise<TabRanges> {
+  checkSpreadsheetId(spreadsheetId);
+  const token = await accessToken(deps, connection.id);
+  const meta = await metadata(deps, token, spreadsheetId);
+  const tabs = [...(tabsOf(meta) ?? [])].sort((a, b) => a.index - b.index);
+  const tab = gid === null ? tabs[0] : tabs.find((t) => t.gid === gid);
+  if (!tab) throw new SyncError(TAB_NOT_FOUND);
+  const read = await batchValues(deps, token, spreadsheetId, ranges.map((range) => sheetRange(tab.title, range)), render);
+  const props = meta && typeof meta === "object" ? (meta as { properties?: { title?: unknown } }).properties : undefined;
+  return {
+    title: typeof props?.title === "string" ? props.title : "",
+    tabs: tabs.map(({ gid: tabGid, title }) => ({ gid: tabGid, title })),
+    tab: { gid: tab.gid, title: tab.title },
+    values: read,
   };
 }

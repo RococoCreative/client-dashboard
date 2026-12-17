@@ -38,7 +38,7 @@ type SourceRow = SyncSourceSpec & { name: string };
 interface ConnectionRow { id: string; company_id: string; provider: string; status: string }
 
 // A body that is not JSON reads as empty, as the OAuth routes read theirs.
-async function readJsonBody<T>(req: Request): Promise<Partial<T>> {
+export async function readJsonBody<T>(req: Request): Promise<Partial<T>> {
   return ((await req.json().catch(() => ({}))) ?? {}) as Partial<T>;
 }
 
@@ -80,7 +80,7 @@ export function createTokenStore(service: SupabaseClient, keys: TokenKeys): Toke
 
 // The token keys, loaded once a caller is authorised. Keys that are missing or malformed answer
 // 503 with the setup line; which secret is at fault is for /status, not for a sync's caller.
-async function tokenKeys(): Promise<TokenKeys> {
+export async function tokenKeys(): Promise<TokenKeys> {
   try {
     return await loadTokenKeys((name) => Deno.env.get(name));
   } catch (err) {
@@ -179,7 +179,7 @@ export function createSyncStore(service: SupabaseClient): SyncStore {
   };
 }
 
-function googleKeys(): { clientId: string; clientSecret: string } | null {
+export function googleKeys(): { clientId: string; clientSecret: string } | null {
   const clientId = Deno.env.get("GOOGLE_CLIENT_ID");
   const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET");
   return clientId && clientSecret ? { clientId, clientSecret } : null;
@@ -198,7 +198,7 @@ function unconfigured(provider: SyncProvider): ProviderAdapter {
   };
 }
 
-function quickBooksKeys(): { clientId: string; clientSecret: string } | null {
+export function quickBooksKeys(): { clientId: string; clientSecret: string } | null {
   const clientId = Deno.env.get("QBO_CLIENT_ID");
   const clientSecret = Deno.env.get("QBO_CLIENT_SECRET");
   return clientId && clientSecret ? { clientId, clientSecret } : null;
