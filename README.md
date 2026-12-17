@@ -250,10 +250,10 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   Live, `report_components` carries its four admin policies, the two tables carry six triggers, and
   a signed-in account has no grant on `report_component_data`. The `connections` function was
   redeployed the same day (version 15) with the `/reports/*` routes.
-- **Written, not applied yet:** `0057_link_views` (views on the Dashboards page: a link's tool may
-  be Airtable or Looker Studio, and an embed link must sit on a trusted host). It depends on
-  `0031`. No saved link breaks it. Until it is applied, saving a view from an Airtable or Looker
-  Studio link is refused by the old tool check; Google Sheets and Monday views save either way.
+- **Applied 2026-12-17 (through the Supabase connector, checked live):** `0057_link_views` (views
+  on the Dashboards page: a link's tool may be Airtable or Looker Studio, and an embed link must
+  sit on a trusted host). Live, `external_links` carries the wider tool check and
+  `external_links_embed_host_check`. It depends on `0031`.
 - **Next free number:** `0058`.
 
 Two sessions working at once is how numbers collide. Before writing a migration, check this

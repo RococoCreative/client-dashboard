@@ -35,13 +35,16 @@ export default function ViewLightbox({ link, src, onClose }: { link: ExternalLin
           </IconButton>
         </div>
       </div>
-      <iframe
-        src={src}
-        sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
-        referrerPolicy="no-referrer"
-        title={link.label}
-        className="block h-[74vh] w-full bg-surface"
-      />
+      {/* The page sits inside the same margin as the header, so its content never meets the edge. */}
+      <div className="bg-surface px-4 py-4 sm:px-6">
+        <iframe
+          src={src}
+          sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+          referrerPolicy="no-referrer"
+          title={link.label}
+          className="block h-[70vh] w-full bg-surface"
+        />
+      </div>
       <p className={`border-t border-line px-4 py-2 sm:px-6 ${metaClass}`}>
         If this stays blank, the page needs its own sign-in or does not allow being shown here. Open it in a new tab instead.
       </p>
