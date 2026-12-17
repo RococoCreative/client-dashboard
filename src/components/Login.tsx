@@ -11,6 +11,7 @@ import Field from "./ui/Field.tsx";
 import Notice from "./ui/Notice.tsx";
 import CenteredCard from "./CenteredCard.tsx";
 import { inputClass, selectClass } from "./ui/forms.ts";
+import { tapTargetClass } from "./ui/tap.ts";
 import { listPublicCompanies, lookupCompanyForEmail, sendMagicLink } from "../services/auth.ts";
 import { friendlyAuthError } from "../lib/authErrors.ts";
 import { emailDomain, isRococoEmail, isValidEmail, normalizeEmail } from "../lib/email.ts";
@@ -117,7 +118,19 @@ export default function Login() {
   const heading = activeCompany ? activeCompany.name : rococo ? "Rococo Creative" : "Company Hub";
 
   return (
-    <CenteredCard footer={<p className="eyebrow">Company Hub by Rococo Creative</p>}>
+    <CenteredCard
+      footer={
+        <>
+          <p className="eyebrow">Company Hub by Rococo Creative</p>
+          {/* The sign-in screen is the hub's public homepage, where an outside provider's review looks for these. */}
+          <p className="mt-2 text-xs text-ink-3">
+            <a href="/legal/privacy.html" className={`text-ink-3 hover:text-ink-2 hover:underline ${tapTargetClass}`}>Privacy Policy</a>
+            <span aria-hidden="true" className="mx-2">·</span>
+            <a href="/legal/eula.html" className={`text-ink-3 hover:text-ink-2 hover:underline ${tapTargetClass}`}>Terms</a>
+          </p>
+        </>
+      }
+    >
       {activeCompany?.logo_url ? (
         <img src={activeCompany.logo_url} alt="" className="mb-4 h-8 w-auto max-w-[180px] object-contain object-left" />
       ) : null}
