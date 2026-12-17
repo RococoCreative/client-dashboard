@@ -119,7 +119,7 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   were written before `0028` existed.
 - **Not applied yet:** `0032_sync_schedule`, which waits on its two Vault entries
   (`sync_cron_secret` and `sync_function_url`) and the Google keys. It does not depend on `0035`.
-  So `0001` to `0054` are not all live; `0032` is the gap. The next free number is `0056`.
+  So `0001` to `0054` are not all live; `0032` is the gap. The next free number is `0057`.
 - **Written, not applied yet:** `0055_gsr_integrity` (the GSR QA fixes: a locked or omitted month's
   goals hold whatever `employee_id` a request sends, ratings freeze into scored reviews only and
   also when a review is inserted complete, a cycle stays in its company and keeps its cadence and
@@ -245,7 +245,10 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   the managers they report to up the chain, the admins over them, Rococo), which the person's
   Overview relies on. Live, `sop_signoffs` carries exactly its read policy and the self sign-off
   insert policy. It only replaces one policy and depends on `0053`.
-- **Next free number:** `0055`.
+- **Written, not applied yet:** `0056_report_components` (the custom dashboard on the Reporting
+  page: `report_components` and `report_component_data`). It depends on `0030` and needs the
+  `connections` function deployed with the `/reports/*` routes before the dashboard shows figures.
+- **Next free number:** `0057`.
 
 Two sessions working at once is how numbers collide. Before writing a migration, check this
 list and the open branches, take the next free number, and add it here in the same change.
@@ -1250,6 +1253,44 @@ stale threshold; and the QuickBooks fields. Until they arrive, the Sales & Finan
 Production cards read Not configured. Also pending: who each of the eight people below Eli
 Cothran and Davis Nix reports to (`kingdom_intake.sql` leaves reporting lines alone), and
 whether a person sees their own pay (today everyone reads their own compensation rows).
+
+## Custom reports
+
+On the Reporting page (`/sales-finance`) a company's admins build their own dashboard: **Create**
+opens four steps (what to draw, which connected source, what to read, a name with a live preview)
+and saves one row in `report_components` (0056). That row is the whole definition of a component:
+`viz_type` (number, bar, line, pie, table), `provider` and `connection_id`, `source_ref`, `options`
+(how values are formatted) and `position`. Components are dragged, or moved with the arrow
+buttons or the keyboard, edited and deleted from their own card.
+
+- **Read-only, by construction.** Google is asked for `spreadsheets.readonly` and nothing more, and
+  QuickBooks for its accounting scope, read through GET only. The browser never calls a provider:
+  the `connections` function reads for it (`/reports/data`, `/reports/preview`, `/reports/grid`).
+- **One interface for every source.** `supabase/functions/_shared/reports/types.ts` defines
+  `ReportAdapter`: `read(ref, viz, context)` returns a number, a series or a table. Google Sheets
+  (`sheetsAdapter.ts`) and QuickBooks (`quickbooksAdapter.ts`) are two entries in a registry. A new
+  source is a new adapter, a provider value in 0056's check, and its picker in `ReportBuilder`.
+- **What a component points at.** Google Sheets: a spreadsheet id, a tab by its gid (so a renamed
+  tab still reads), a values range and an optional labels range. QuickBooks: a figure from the
+  fixed catalog (`quickbooksCatalog.ts`), a period and a breakdown; nobody types a query. Both are
+  checked by `config.ts`, in the app before saving and in the function before every read.
+- **Who sees what.** `report_components` is behind the company wall (`private.can_manage_company`).
+  The function reads the components with the caller's own JWT, so row level security decides what
+  it reads for them, and every connection is read with the company it must belong to. Kept figures
+  (`report_component_data`) have no grant to the browser at all.
+- **When a source fails.** A read answers with a code from a fixed list (`errors.ts`), never a
+  provider's own words: sign-in expired or removed, not connected, spreadsheet or tab not found, no
+  access, empty cells, not a number, rate limited, no answer. The card shows that line, keeps the
+  last good figures beside it when there are any, and the rest of the dashboard is untouched.
+- **Cost.** Figures are kept for 15 minutes, a failed source is left alone for 2, and Refresh inside
+  30 seconds is answered from what was just read. A dashboard holds at most 24 components.
+- **Libraries.** Recharts draws the charts (it takes the theme's CSS variables, so rule 1 holds)
+  and dnd-kit does the reorder (pointer, touch and keyboard).
+
+Assumptions to revisit: the dashboard is one per company, shared by its admins; QuickBooks
+periods are calendar periods in the company's time zone; the BalanceSheet group names for cash,
+receivables and payables (`BankAccounts`, `AR`, `AP`) have not been checked against live books,
+and a figure QuickBooks does not report reads "did not report that figure", never zero.
 
 ## SQL harness
 

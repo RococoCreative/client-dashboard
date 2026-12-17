@@ -15,6 +15,9 @@
 //   POST /sync/run     { source_id }                         -> { status, message, rows_applied }
 //   POST /sync/tick    (x-sync-secret header)                -> { due, ran }
 //   POST /sync/describe { connection_id, spreadsheet_id, gid } -> { title, tabs, headers }
+//   POST /reports/data    { company_id, refresh?, component_id? } -> { results }
+//   POST /reports/preview { company_id, connection_id, provider, viz_type, source_ref } -> { data, error }
+//   POST /reports/grid    { company_id, connection_id, spreadsheet_id, gid } -> { grid, error }
 //
 // A connection finishes only when the admin who started it confirms it in the hub. The callback
 // does not connect anything: it exchanges the code, parks the sealed result in connection_pending
@@ -70,6 +73,7 @@ import { TOKENS_NOT_SET_UP, TokenKeyError, loadTokenKeys, openTokens, sealTokens
 import { CORS, HttpError, json, requireAdmin, requireMember, service, signedInProfileId } from "./http.ts";
 import { ConnectError, REDIRECT_URI, credentialsFor, providerFor, readCredentials, revokeGrant, type Exchanged } from "./oauth.ts";
 import { claimPending, handBackPending, loadPending, parkPending, sweepExpiredPending } from "./pending.ts";
+import { handleReportData, handleReportGrid, handleReportPreview } from "./reports.ts";
 import { handleSyncDescribe, handleSyncRun, handleSyncTick } from "./sync.ts";
 
 const STATE_SECRET = Deno.env.get("CONNECTIONS_STATE_SECRET") ?? "";
@@ -378,6 +382,9 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST" && path.endsWith("/sync/run")) return await handleSyncRun(req);
     if (req.method === "POST" && path.endsWith("/sync/tick")) return await handleSyncTick(req);
     if (req.method === "POST" && path.endsWith("/sync/describe")) return await handleSyncDescribe(req);
+    if (req.method === "POST" && path.endsWith("/reports/data")) return await handleReportData(req);
+    if (req.method === "POST" && path.endsWith("/reports/preview")) return await handleReportPreview(req);
+    if (req.method === "POST" && path.endsWith("/reports/grid")) return await handleReportGrid(req);
     if (req.method === "POST" && path.endsWith("/status")) return await handleStatus(req);
     if (req.method === "POST" && path.endsWith("/start")) return await handleStart(req);
     if (req.method === "GET" && path.endsWith("/callback")) return await handleCallback(req);

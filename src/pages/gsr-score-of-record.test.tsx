@@ -38,6 +38,7 @@ vi.mock("../services/tasks.ts", () => import("../test/mocks/tasks.ts"));
 vi.mock("../services/capabilities.ts", () => import("../test/mocks/capabilities.ts"));
 vi.mock("../services/wins.ts", () => import("../test/mocks/wins.ts"));
 vi.mock("../services/sync.ts", () => import("../test/mocks/sync.ts"));
+vi.mock("../services/reports.ts", () => import("../test/mocks/reports.ts"));
 vi.mock("../services/audit.ts", () => import("../test/mocks/audit.ts"));
 
 import { renderWithHub } from "../test/renderWithHub.tsx";
