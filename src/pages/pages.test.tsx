@@ -1845,14 +1845,19 @@ describe("scaffolds", () => {
     expect(region.querySelector("svg")).toBeNull();
   }
 
-  it("shows Sales & Finance reporting as not configured, with no figures", async () => {
+  it("shows Sales & Finance with nothing set up as the dashboard alone, with no stand-in cards", async () => {
     const { container } = renderWithHub(<SalesFinancePage />, freshAdmin, { path: "/sales-finance", pattern: "/sales-finance" });
     expect(await screen.findByRole("heading", { name: "Sales & Finance" })).toBeInTheDocument();
     const tabs = screen.getByRole("navigation", { name: "Sections" });
-    expect(within(tabs).getByRole("link", { name: "Reporting" })).toHaveAttribute("href", "/sales-finance");
+    expect(within(tabs).getByRole("link", { name: "Dashboards" })).toHaveAttribute("href", "/sales-finance");
     expect(within(tabs).getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/sales-finance/controls");
-    await expectScaffold("Sales reporting");
-    await expectScaffold("Financial reporting");
+    expect(await screen.findByRole("heading", { name: "Your dashboard" })).toBeInTheDocument();
+    await waitFor(() => expect(container.querySelector("[aria-busy='true'], .animate-pulse")).toBeNull());
+    expect(screen.queryByText("Not configured")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Sales reporting" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Financial reporting" })).not.toBeInTheDocument();
+    // This company keeps no links, so it has no views area either.
+    expect(screen.queryByRole("heading", { name: "Views" })).not.toBeInTheDocument();
     expect(container.querySelectorAll("input, select, textarea")).toHaveLength(0);
     expect(screen.getByRole("link", { name: "Financials" })).toHaveAttribute("href", "/financials");
     expect(screen.getByRole("link", { name: "Marketing" })).toHaveAttribute("href", "/marketing");
@@ -2156,17 +2161,17 @@ describe("external links", () => {
   const kingdomEmployee = makeHub("employee", KINGDOM.company);
   const card = (title: string) => screen.getByRole("heading", { name: title }).closest("section") as HTMLElement;
 
-  it("lists Sales & Finance links with where they go", async () => {
-    renderWithHub(<SalesFinancePage />, kingdomAdmin, { path: "/sales-finance", pattern: "/sales-finance" });
+  it("lists Sales & Finance links as view cards with where they go", async () => {
+    const { container } = renderWithHub(<SalesFinancePage />, kingdomAdmin, { path: "/sales-finance", pattern: "/sales-finance" });
     const link = await screen.findByRole("link", { name: "Sample sales board, opens in a new tab" });
     expect(link).toHaveAttribute("href", "https://example.com/monday/sample-sales-board");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
     expect(link.getAttribute("rel")).toContain("noreferrer");
-    expect(within(link).getByText("example.com")).toBeInTheDocument();
-    expect(within(link).getByText("Opens in a new tab")).toBeInTheDocument();
+    expect(within(link).getByText("Opens in a new tab, example.com")).toBeInTheDocument();
     expect(within(link).getByText("The sales CRM board. Monday asks you to sign in.")).toBeInTheDocument();
     expect(screen.queryByText("Sample production board")).not.toBeInTheDocument();
+    expect(container.querySelector("iframe")).toBeNull();
   });
 
   it("embeds only a view flagged as public, with the direct link beside it", async () => {
@@ -2176,7 +2181,7 @@ describe("external links", () => {
     expect(frames).toHaveLength(1);
     const frame = frames[0];
     expect(frame).toHaveAttribute("title", "Sample schedule view");
-    expect(frame).toHaveAttribute("src", "https://example.com/embed/sample-schedule");
+    expect(frame).toHaveAttribute("src", "https://view.monday.com/embed/sample-schedule");
     expect(frame).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-forms");
     expect(frame).toHaveAttribute("referrerpolicy", "no-referrer");
     expect(frame).toHaveAttribute("loading", "lazy");

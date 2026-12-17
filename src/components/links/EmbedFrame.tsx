@@ -1,15 +1,18 @@
 // A view of an outside tool shown inside the hub, only when an admin has flagged it as a public
 // share view the tool's owner published. Never a signed-in view: the frame carries no referrer and
-// the direct link always sits beside it, so the page can be opened in full in its own tab.
+// the direct link always sits beside it, so the page can be opened in full in its own tab. Only a
+// page on a trusted host is framed (lib/links.ts).
 import ExternalLinkButton from "./ExternalLinkButton.tsx";
+import { embedOf } from "../../lib/links.ts";
 import type { ExternalLink } from "../../types/database.ts";
 
 export default function EmbedFrame({ link }: { link: ExternalLink }) {
-  if (!link.embed_is_public || !link.embed_url) return null;
+  const src = embedOf(link);
+  if (!src) return null;
   return (
     <figure className="space-y-2">
       <iframe
-        src={link.embed_url}
+        src={src}
         sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
         referrerPolicy="no-referrer"
         loading="lazy"

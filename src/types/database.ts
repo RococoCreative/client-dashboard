@@ -60,9 +60,9 @@ export interface Company {
 export type LinkNavGroup = "home" | "sales_finance" | "production" | "people_hr";
 
 // A company's links to its own outside tools (0031). The audience is enforced by RLS, never by a screen.
-export type LinkProvider = "monday" | "quickbooks" | "google_sheets" | "other";
+export type LinkProvider = "monday" | "quickbooks" | "google_sheets" | "airtable" | "looker_studio" | "other";
 export type LinkAudience = "admins" | "everyone";
-export const LINK_PROVIDER_LABELS: Record<LinkProvider, string> = { monday: "Monday", quickbooks: "QuickBooks", google_sheets: "Google Sheets", other: "Other" };
+export const LINK_PROVIDER_LABELS: Record<LinkProvider, string> = { monday: "Monday", quickbooks: "QuickBooks", google_sheets: "Google Sheets", airtable: "Airtable", looker_studio: "Looker Studio", other: "Other" };
 export const LINK_AUDIENCE_LABELS: Record<LinkAudience, string> = { admins: "Admins only", everyone: "Everyone" };
 export interface ExternalLink {
   id: string; company_id: string; nav_group: LinkNavGroup; label: string; destination_note: string | null;

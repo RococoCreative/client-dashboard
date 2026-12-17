@@ -39,6 +39,9 @@ is the domain model), then src/lib/gsr/scoring.ts (the ported Klasik scoring eng
    `private` schema (`auth_company_id()`, `is_company_member(cid)`, `can_manage_company(cid)`),
    which PostgREST never exposes; the only public functions are the two login lookups. Child rows
    inherit `company_id` from their parent by trigger; guard triggers stop self-elevation.
+   An outside page is framed only from a host on the trusted list (`EMBED_HOSTS` in `src/lib/links.ts`,
+   the `frame-src` policy in `vercel.json` and the check in 0057, held together by a test), and the hub
+   stores the link, never what the page shows.
    Pages always pass `company_id` explicitly (a Rococo admin acts on a chosen company) and
    query by it rather than fetching widely and filtering in the UI.
    Any page that loads a record by an id from the URL calls `assertInCompany()` on what comes

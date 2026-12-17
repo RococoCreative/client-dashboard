@@ -1,13 +1,12 @@
-// Sales & Finance reporting for a company with data sources on. Its reports are read from the
-// company's own spreadsheets and QuickBooks, never typed in by hand: each source that feeds a
-// report shows its state and its read-only values, and until one is defined the card says what
-// it is waiting on and shows no figure. Above them sits the dashboard the company's admins build
-// for themselves from the same connected sources (ReportDashboard). Below them sit the company's links to its own outside
-// tools for this section, when it keeps any.
+// Sales & Finance dashboards for a company with data sources on. Its figures are read from the
+// company's own spreadsheets and QuickBooks, never typed in by hand. First comes the dashboard the
+// company's admins build for themselves from those connected sources (ReportDashboard). Under it
+// sit the views: cards for the outside pages the company keeps beside it, each opening over the
+// hub (ViewCards), when the company keeps links. A source an admin set up for this section still
+// shows its state and read-only values below; with none set up, nothing stands in for it.
 import { Link } from "react-router-dom";
-import ExternalLinksList from "../../components/links/ExternalLinksList.tsx";
+import ViewCards from "../../components/links/ViewCards.tsx";
 import ReportDashboard from "../../components/reports/ReportDashboard.tsx";
-import ScaffoldCard from "../../components/scaffold/ScaffoldCard.tsx";
 import SourcePanel from "../../components/sync/SourcePanel.tsx";
 import PageHeader from "../../components/ui/PageHeader.tsx";
 import Tabs from "../../components/ui/Tabs.tsx";
@@ -19,31 +18,16 @@ import { SALES_FINANCE_TABS } from "./salesFinanceTabs.ts";
 export default function SalesFinancePage() {
   const { company } = useHub();
 
-  const salesScaffold = (
-    <ScaffoldCard
-      eyebrow="Sales & Finance"
-      title="Sales reporting"
-      pending={["The spreadsheet and tab that hold sales reporting", "The fields to show, their types and the reporting period"]}
-    />
-  );
-  const financialScaffold = (
-    <ScaffoldCard
-      eyebrow="Sales & Finance"
-      title="Financial reporting"
-      pending={["The spreadsheet, tab or QuickBooks report that holds it", "What each figure means, such as revenue and gross profit", "The reporting period convention"]}
-    />
-  );
-
   return (
     <>
-      <PageHeader eyebrow={company!.name} title="Sales & Finance" description="Sales and financial reporting read from the company's own sources. Nothing here is typed in by hand." />
+      <PageHeader eyebrow={company!.name} title="Sales & Finance" description="Figures read from the company's own sources, and the pages kept beside them. Nothing here is typed in by hand." />
       <Tabs items={SALES_FINANCE_TABS} />
       <div className="space-y-6">
         <ReportDashboard companyId={company!.id} />
-        <SourcePanel companyId={company!.id} companyTimeZone={company!.time_zone} targetModule="sales_reporting" scaffold={salesScaffold} />
-        <SourcePanel companyId={company!.id} companyTimeZone={company!.time_zone} targetModule="financial_reporting" scaffold={financialScaffold} />
+        {hasModule(company!, "external_links") ? <ViewCards companyId={company!.id} navGroup="sales_finance" canManage /> : null}
+        <SourcePanel companyId={company!.id} companyTimeZone={company!.time_zone} targetModule="sales_reporting" scaffold={null} />
+        <SourcePanel companyId={company!.id} companyTimeZone={company!.time_zone} targetModule="financial_reporting" scaffold={null} />
       </div>
-      {hasModule(company!, "external_links") ? <ExternalLinksList companyId={company!.id} navGroup="sales_finance" /> : null}
       <p className={`mt-4 ${secondaryClass}`}>
         {company!.manual_financials ? (
           <>

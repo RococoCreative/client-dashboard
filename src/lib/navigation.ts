@@ -2,7 +2,7 @@
 // belongs to, and the module it needs, so the sidebar is the same code for every company and only
 // its data differs. Every company reads the same sections: Home, Sales & Finance, Production,
 // People, Resources, then My GSR and Settings at the bottom. A module adds or hides whole items
-// (Wins, Tasks, Reporting, Controls, Projects, Links), never a company name.
+// (Wins, Tasks, Dashboards, Controls, Projects, Links), never a company name.
 //
 // Three audiences read it: admins (owners, admins, Rococo), employees, and leads. A lead item shows
 // to admins and to managers; a manager otherwise keeps every employee item, so People sits beside
@@ -60,7 +60,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: "dashboard", to: "/", label: "Home", icon: LayoutDashboard, end: true, audience: "both", group: "home" },
   { id: "wins", to: "/wins", label: "Wins", icon: Trophy, audience: "both", group: "home", requires: "wins" },
   { id: "tasks", to: "/tasks", label: "Tasks", icon: ListChecks, audience: "both", group: "home", requires: "tasks" },
-  { id: "sales-reporting", to: "/sales-finance", label: "Reporting", icon: ChartColumn, end: true, audience: "admin", group: "sales_finance", requires: "data_sources" },
+  { id: "sales-reporting", to: "/sales-finance", label: "Dashboards", icon: ChartColumn, end: true, audience: "admin", group: "sales_finance", requires: "data_sources" },
   { id: "controls", to: "/sales-finance/controls", label: "Controls", icon: ShieldCheck, audience: "admin", group: "sales_finance", requires: "data_sources" },
   { id: "financials", to: "/financials", label: "Financials", icon: CircleDollarSign, audience: "admin", group: "sales_finance", setting: "manual_financials" },
   { id: "marketing", to: "/marketing", label: "Marketing", icon: Megaphone, audience: "admin", group: "sales_finance" },

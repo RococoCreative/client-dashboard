@@ -6,7 +6,7 @@ import ExternalLinkButton from "./ExternalLinkButton.tsx";
 import Notice from "../ui/Notice.tsx";
 import Section from "../ui/Section.tsx";
 import { useAsync } from "../../hooks/useAsync.ts";
-import { LINK_GROUP_LABELS } from "../../lib/links.ts";
+import { LINK_GROUP_LABELS, embedOf } from "../../lib/links.ts";
 import { listExternalLinks } from "../../services/externalLinks.ts";
 import type { LinkNavGroup } from "../../types/database.ts";
 
@@ -19,7 +19,7 @@ export default function ExternalLinksList({ companyId, navGroup }: { companyId: 
       <ul className="space-y-2">
         {state.data.map((link) => (
           <li key={link.id}>
-            {link.embed_is_public && link.embed_url ? <EmbedFrame link={link} /> : <ExternalLinkButton link={link} />}
+            {embedOf(link) ? <EmbedFrame link={link} /> : <ExternalLinkButton link={link} />}
           </li>
         ))}
       </ul>
