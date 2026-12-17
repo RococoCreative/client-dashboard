@@ -24,13 +24,14 @@ import { checkboxClass, helpClass, inputClass, labelClass, selectClass } from ".
 import { eyebrowLabelClass, itemTitleClass, metaClass, secondaryClass } from "../ui/type.ts";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { errorMessage } from "../../lib/errors.ts";
-import { LINK_GROUPS, LINK_GROUP_LABELS, groupLinks } from "../../lib/links.ts";
+import { LINK_GROUPS, LINK_GROUP_LABELS, groupLinks, isEmbedAllowed } from "../../lib/links.ts";
 import { createExternalLink, deleteExternalLink, listExternalLinks, updateExternalLink, type ExternalLinkPatch } from "../../services/externalLinks.ts";
 import { LINK_AUDIENCE_LABELS, LINK_PROVIDER_LABELS, keysOf, type ExternalLink, type LinkAudience, type LinkNavGroup, type LinkProvider } from "../../types/database.ts";
 
 const HTTPS_ONLY = "Links must start with https://.";
 const NEEDS_LABEL = "The link needs a label.";
 const NEEDS_EMBED = "Add the share view's embed link first.";
+const EMBED_HOST = "An embed link must be a Google Sheets, Airtable, Looker Studio or Monday share view.";
 const cellInput = `${inputClass} mt-1 py-1.5 text-[13px]`;
 const cellSelect = `${selectClass} mt-1 py-1.5 text-[13px]`;
 
@@ -111,6 +112,7 @@ function LinkRow({
     const value = next.trim();
     if (!value) return save({ embed_url: null, embed_is_public: false });
     if (!isHttps(value)) return refuse(HTTPS_ONLY);
+    if (!isEmbedAllowed(value)) return refuse(EMBED_HOST);
     return save({ embed_url: value });
   }
 

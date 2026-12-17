@@ -1,4 +1,4 @@
-// The custom dashboard on the Reporting page, against the mocked data layer: an admin sees their
+// The custom dashboard on the Dashboards page, against the mocked data layer: an admin sees their
 // company's components and nobody else's, builds one from a spreadsheet's cells or a QuickBooks
 // figure through Create, and what is saved is exactly what was chosen. Components reorder, rename
 // and delete. Every way a source can fail stays inside its own card as a plain line, with the
@@ -33,7 +33,7 @@ function renderDashboard(hub = kingdomAdmin) {
 }
 
 describe("the dashboard", () => {
-  it("sits on the Reporting page with a Create button", async () => {
+  it("sits on the Dashboards page with a Create button", async () => {
     renderWithHub(<SalesFinancePage />, kingdomAdmin);
     expect(await screen.findByRole("heading", { name: "Your dashboard" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Create" })).toBeInTheDocument();

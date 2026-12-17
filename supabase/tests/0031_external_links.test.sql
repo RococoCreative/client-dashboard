@@ -137,7 +137,8 @@ select tests.assert_raises(
                'https://example.com/monday/sample-sales-board', 'monday', 'http://example.com')$q$,
     tests.company('kingdom')
   ),
-  '%external_links_embed_url_check%'
+  -- Since 0057 the trusted-host check refuses it too, and it is the one that answers first.
+  '%external_links_embed_%_check%'
 );
 
 -- case: public_embed_needs_embed_url

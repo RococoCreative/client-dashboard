@@ -171,7 +171,7 @@ const SPECS: Record<string, CompanySpec> = {
       { nav_group: "sales_finance", label: "Sample sales board", url: "https://example.com/monday/sample-sales-board", provider: "monday", audience: "everyone", destination_note: "The sales CRM board. Monday asks you to sign in.", embed_url: null, embed_is_public: false, sort_order: 1 },
       { nav_group: "production", label: "Sample production board", url: "https://example.com/monday/sample-production-board", provider: "monday", audience: "everyone", destination_note: "Open tasks for active jobs.", embed_url: null, embed_is_public: false, sort_order: 1 },
       { nav_group: "home", label: "Sample owner report", url: "https://example.com/reports/sample-owner", provider: "other", audience: "admins", destination_note: "For admins only.", embed_url: null, embed_is_public: false, sort_order: 1 },
-      { nav_group: "production", label: "Sample schedule view", url: "https://example.com/monday/sample-schedule", provider: "monday", audience: "everyone", destination_note: null, embed_url: "https://example.com/embed/sample-schedule", embed_is_public: true, sort_order: 2 },
+      { nav_group: "production", label: "Sample schedule view", url: "https://example.com/monday/sample-schedule", provider: "monday", audience: "everyone", destination_note: null, embed_url: "https://view.monday.com/embed/sample-schedule", embed_is_public: true, sort_order: 2 },
     ],
     // One source in each state a source can show, all plainly samples.
     sync: [

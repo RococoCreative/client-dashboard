@@ -1,4 +1,4 @@
-// The custom dashboard on the Reporting page: the components a company's admins built for
+// The custom dashboard on the Dashboards page: the components a company's admins built for
 // themselves, in the order they left them, with Create, Refresh and drag to reorder. The saved
 // components are the whole truth of what is here; their figures are read for them by the
 // connections function and each card carries its own state, so a source that fails takes down one

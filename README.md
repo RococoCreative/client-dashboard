@@ -119,7 +119,7 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   were written before `0028` existed.
 - **Not applied yet:** `0032_sync_schedule`, which waits on its two Vault entries
   (`sync_cron_secret` and `sync_function_url`) and the Google keys. It does not depend on `0035`.
-  So `0001` to `0054` are not all live; `0032` is the gap. The next free number is `0057`.
+  So `0001` to `0054` are not all live; `0032` is the gap. The next free number is `0058`.
 - **Written, not applied yet:** `0055_gsr_integrity` (the GSR QA fixes: a locked or omitted month's
   goals hold whatever `employee_id` a request sends, ratings freeze into scored reviews only and
   also when a review is inserted complete, a cycle stays in its company and keeps its cadence and
@@ -245,10 +245,16 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   the managers they report to up the chain, the admins over them, Rococo), which the person's
   Overview relies on. Live, `sop_signoffs` carries exactly its read policy and the self sign-off
   insert policy. It only replaces one policy and depends on `0053`.
-- **Written, not applied yet:** `0056_report_components` (the custom dashboard on the Reporting
-  page: `report_components` and `report_component_data`). It depends on `0030` and needs the
-  `connections` function deployed with the `/reports/*` routes before the dashboard shows figures.
-- **Next free number:** `0057`.
+- **Applied 2026-12-17 (through the Supabase connector, checked live):** `0056_report_components`
+  (the custom dashboard on the Dashboards page: `report_components` and `report_component_data`).
+  Live, `report_components` carries its four admin policies, the two tables carry six triggers, and
+  a signed-in account has no grant on `report_component_data`. The `connections` function was
+  redeployed the same day (version 15) with the `/reports/*` routes.
+- **Written, not applied yet:** `0057_link_views` (views on the Dashboards page: a link's tool may
+  be Airtable or Looker Studio, and an embed link must sit on a trusted host). It depends on
+  `0031`. No saved link breaks it. Until it is applied, saving a view from an Airtable or Looker
+  Studio link is refused by the old tool check; Google Sheets and Monday views save either way.
+- **Next free number:** `0058`.
 
 Two sessions working at once is how numbers collide. Before writing a migration, check this
 list and the open branches, take the next free number, and add it here in the same change.
@@ -1291,6 +1297,30 @@ Assumptions to revisit: the dashboard is one per company, shared by its admins; 
 periods are calendar periods in the company's time zone; the BalanceSheet group names for cash,
 receivables and payables (`BankAccounts`, `AR`, `AP`) have not been checked against live books,
 and a figure QuickBooks does not report reads "did not report that figure", never zero.
+
+## Views
+
+Under the dashboard on Sales & Finance > Dashboards sit the views: one card for each outside page
+the company keeps beside its figures, such as a spreadsheet, a board or a report. A view is not a
+new kind of record. It is a link the company keeps (`external_links`, 0031) in the Sales & Finance
+category, so the same row shows on Resources > Links and, for whoever it is for, on Home. The
+section shows for a company with the `external_links` module.
+
+- **Adding one:** an admin chooses Add view and pastes the link. `viewFromLink` (`src/lib/links.ts`)
+  works out the tool and, where the tool has one, the address that shows the page in a frame. Nobody
+  types an embed address.
+- **Opening one:** a card whose page may be framed opens it over the hub, and the open view is
+  named in the address (`?view=`) so it can be sent to someone. Any other card opens in its own
+  tab. Nothing loads from outside until a card is opened.
+- **What may be framed:** only pages on `docs.google.com`, `airtable.com`, `view.monday.com` and
+  `lookerstudio.google.com`. That one list lives in three places that a test holds together
+  (`src/lib/links.test.ts`): `EMBED_HOSTS` in the app, the `frame-src` policy in `vercel.json`, and
+  the check on `embed_url` in 0057. Adding a tool means adding its host to all three.
+- **What the hub holds:** the link and nothing behind it. The tool's own sign-in or share setting
+  decides what a person sees in the frame. A page shared by public link can be seen by anyone who
+  has that link, inside the hub or outside it, and the form says so.
+- **QuickBooks and signed-in Monday boards** refuse to be framed by any other site, so their cards
+  open in a new tab. QuickBooks figures belong on the dashboard above.
 
 ## SQL harness
 

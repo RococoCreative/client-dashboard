@@ -67,7 +67,7 @@ export default function Modal({
 }: {
   onClose: () => void;
   labelledBy?: string;
-  size?: "md" | "lg" | "xl";
+  size?: "md" | "lg" | "xl" | "full";
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -112,7 +112,7 @@ export default function Modal({
     };
   }, [opener]);
 
-  const width = size === "xl" ? "max-w-4xl" : size === "lg" ? "max-w-2xl" : "max-w-md";
+  const width = size === "full" ? "max-w-[1400px]" : size === "xl" ? "max-w-4xl" : size === "lg" ? "max-w-2xl" : "max-w-md";
 
   return (
     <div
