@@ -8,6 +8,7 @@ import type { ConnectErrorKey } from "../_shared/connectFlow.ts";
 import { blankToNull } from "../_shared/connectFlow.ts";
 import { PROVIDER_KEYS, type ProviderKey } from "../_shared/providers.ts";
 import { PROVIDER_SECRETS } from "../_shared/providerSecrets.ts";
+import { MONDAY_SCOPES, MONDAY_TOKEN_URL, mondayAccount, tokenExpiry } from "../_shared/reports/monday.ts";
 import { GOOGLE_SCOPES, emailFromIdToken, googleAuthorizeUrl, subjectFromIdToken } from "../_shared/sync/googleSheets.ts";
 import { HttpError, SUPABASE_URL } from "./http.ts";
 
@@ -50,8 +51,10 @@ export interface Credentials {
 export interface ProviderDef {
   label: string;
   env: { id: string; secret: string };
-  authorizeUrl(args: { clientId: string; redirectUri: string; state: string }): string;
-  exchange(args: Credentials & { code: string; redirectUri: string; query: URLSearchParams }): Promise<Exchanged>;
+  // codeChallenge and codeVerifier are the sign-in's proof key (_shared/pkce.ts). Every sign-in has
+  // one; a provider that requires it (monday.com) sends it, and the others leave it unused.
+  authorizeUrl(args: { clientId: string; redirectUri: string; state: string; codeChallenge: string }): string;
+  exchange(args: Credentials & { code: string; redirectUri: string; query: URLSearchParams; codeVerifier: string }): Promise<Exchanged>;
   // True only when the provider answered that the grant is revoked.
   revoke?(args: Credentials & { accessToken: string; refreshToken: string | null }): Promise<boolean>;
 }
@@ -240,7 +243,55 @@ const google_sheets: ProviderDef = {
   },
 };
 
-const PROVIDERS: Record<ProviderKey, ProviderDef> = { gohighlevel, quickbooks, google_sheets };
+// monday.com: the company's own account, read-only. monday requires a proof key with every sign-in
+// and issues tokens that expire, with a refresh token that changes each time it is used. The token
+// answer does not name the account, so it is asked for with one query; the account's id is sealed
+// beside the tokens and its name is what the admin confirms. Revoking the refresh token ends the
+// whole grant.
+const monday: ProviderDef = {
+  label: "Monday.com",
+  env: PROVIDER_SECRETS.monday,
+  authorizeUrl: ({ clientId, redirectUri, state, codeChallenge }) => {
+    const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, state, scope: MONDAY_SCOPES, code_challenge: codeChallenge, code_challenge_method: "S256" });
+    return `https://auth.monday.com/oauth2/authorize?${q.toString()}`;
+  },
+  exchange: async ({ clientId, clientSecret, code, redirectUri, codeVerifier }) => {
+    const response = await fetch(MONDAY_TOKEN_URL, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ grant_type: "authorization_code", client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri, code_verifier: codeVerifier }),
+    });
+    const token = await tokenAnswer<{ access_token: string; refresh_token?: string; expires_in?: number; scope?: string }>(response, "monday");
+    const refreshToken = blankToNull(token.refresh_token);
+    const account = await mondayAccount(fetch, token.access_token).catch(() => null);
+    if (!account) {
+      // monday issued a grant all the same. With no account id it is kept rather than revoked.
+      const refused = new ConnectError("no_account");
+      refused.issued = { accessToken: token.access_token, refreshToken, accountId: null };
+      throw refused;
+    }
+    return {
+      accessToken: token.access_token,
+      refreshToken,
+      accessExpiresAt: secondsFromNow(token.expires_in) ?? tokenExpiry(token.access_token),
+      refreshExpiresAt: tokenExpiry(refreshToken),
+      externalAccountId: account.id,
+      externalAccountName: blankToNull(account.name),
+      scopes: token.scope ?? MONDAY_SCOPES,
+    };
+  },
+  revoke: async ({ clientId, clientSecret, accessToken, refreshToken }) => {
+    const response = await fetch("https://auth.monday.com/oauth_ms/oauth/revoke", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ token: refreshToken ?? accessToken, ...(refreshToken ? { token_type_hint: "refresh_token" } : {}), client_id: clientId, client_secret: clientSecret }),
+      signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
+    });
+    return revokeAnswer(response, "monday");
+  },
+};
+
+const PROVIDERS: Record<ProviderKey, ProviderDef> = { gohighlevel, quickbooks, google_sheets, monday };
 
 export function providerFor(value: unknown): ProviderDef & { key: ProviderKey } {
   if (typeof value === "string" && (PROVIDER_KEYS as readonly string[]).includes(value)) {

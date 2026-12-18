@@ -30,9 +30,9 @@ const off = () => false;
 const inputs = (over: Partial<CardInputs>): CardInputs => ({ row: null, hasModule: on, keysIn: true, linkCount: 0, ...over });
 
 describe("CONNECTORS", () => {
-  it("has eleven connectors with unique keys in the four groups", () => {
-    expect(CONNECTORS).toHaveLength(11);
-    expect(new Set(CONNECTORS.map((c) => c.key)).size).toBe(11);
+  it("has twelve connectors with unique keys in the four groups", () => {
+    expect(CONNECTORS).toHaveLength(12);
+    expect(new Set(CONNECTORS.map((c) => c.key)).size).toBe(12);
     expect(CONNECTOR_GROUPS.map((g) => g.key)).toEqual(["financials", "production", "marketing_sales", "productivity"]);
     for (const c of CONNECTORS) expect(CONNECTOR_GROUPS.map((g) => g.key)).toContain(c.group);
   });
@@ -107,7 +107,7 @@ describe("summaryCounts and order", () => {
 });
 
 describe("parseConnectorSetup", () => {
-  const keys = { quickbooks: true, gohighlevel: false, google_sheets: true };
+  const keys = { quickbooks: true, gohighlevel: false, google_sheets: true, monday: true };
   const secrets = { CONNECTIONS_STATE_SECRET: true, TOKEN_ENCRYPTION_KEY: true };
 
   it("accepts a full answer and lists nothing missing when every flow secret is in", () =>

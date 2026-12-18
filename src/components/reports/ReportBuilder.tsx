@@ -1,7 +1,8 @@
 // The Create and Edit flow for a report component, in four steps: what to draw, which connected
 // source to read, what to read from it, and a name with a live preview. A Google Sheets component
 // points at cells picked from the sheet itself; a QuickBooks one picks a figure, a period and a
-// breakdown from a fixed list, so nothing a person types ever reaches QuickBooks. Nothing is
+// breakdown from a fixed list, and a monday.com one picks a board and its columns from lists read
+// from the board (MondayData), so nothing a person types ever reaches either. Nothing is
 // saved until the last step, and what is saved is the whole definition of the component.
 import { useState } from "react";
 import { REPORT_ERROR_TEXT } from "../../../supabase/functions/_shared/reports/errors.ts";
@@ -10,9 +11,9 @@ import { QBO_BREAKDOWN_LABELS, QBO_METRICS, QBO_PERIODS, breakdownsFor, qboMetri
 import { parseSpreadsheetUrl, sheetsUrl } from "../../../supabase/functions/_shared/sync/links.ts";
 import { useAsync } from "../../hooks/useAsync.ts";
 import { errorMessage } from "../../lib/errors.ts";
-import { FORMAT_OPTIONS, MAX_TITLE, REPORT_PROVIDER_LABELS, VIZ_OPTIONS, defaultFormat, draftFromComponent, draftToInput, suggestTitle, type ReportDraft } from "../../lib/reports/component.ts";
+import { EMPTY_MONDAY, FORMAT_OPTIONS, MAX_TITLE, REPORT_PROVIDER_LABELS, VIZ_OPTIONS, defaultFormat, draftFromComponent, draftToInput, mondayRefFor, suggestTitle, type ReportDraft } from "../../lib/reports/component.ts";
 import { previewReport, readSheetGrid, type ReportPreview, type SheetGrid } from "../../services/reports.ts";
-import type { CompanyConnection, QuickBooksRef, ReportComponent, ReportErrorCode, ReportProvider, SheetsRef, VizType } from "../../types/database.ts";
+import type { CompanyConnection, MondayRef, QuickBooksRef, ReportComponent, ReportErrorCode, ReportProvider, SheetsRef, VizType } from "../../types/database.ts";
 import Button from "../ui/Button.tsx";
 import Field from "../ui/Field.tsx";
 import Modal from "../ui/Modal.tsx";
@@ -20,11 +21,12 @@ import Notice from "../ui/Notice.tsx";
 import Skeleton from "../ui/Skeleton.tsx";
 import { helpClass, inputClass, labelClass, selectClass } from "../ui/forms.ts";
 import { metaClass, secondaryClass } from "../ui/type.ts";
+import MondayData from "./MondayData.tsx";
 import ReportView from "./ReportView.tsx";
 import SheetCellPicker from "./SheetCellPicker.tsx";
 
 const STEPS = ["Type", "Source", "Data", "Name"] as const;
-const PROVIDERS: ReportProvider[] = ["google_sheets", "quickbooks"];
+const PROVIDERS: ReportProvider[] = ["google_sheets", "quickbooks", "monday"];
 const isReportProvider = (provider: string): provider is ReportProvider => PROVIDERS.includes(provider as ReportProvider);
 
 type SheetsDraft = { link: string; spreadsheet_id: string; sheet_gid: number | null; values_range: string; labels_range: string };
@@ -38,8 +40,9 @@ function sheetDraftOf(component: ReportComponent | null): SheetsDraft {
 }
 
 // The reference a draft would save, as the checker will see it.
-function refOf(provider: ReportProvider, sheet: SheetsDraft, qbo: QuickBooksRef): unknown {
+function refOf(provider: ReportProvider, sheet: SheetsDraft, qbo: QuickBooksRef, monday: MondayRef): unknown {
   if (provider === "quickbooks") return qbo;
+  if (provider === "monday") return monday;
   return { spreadsheet_id: sheet.spreadsheet_id, sheet_gid: sheet.sheet_gid, values_range: sheet.values_range, labels_range: sheet.labels_range.trim() || null };
 }
 
@@ -256,6 +259,8 @@ export default function ReportBuilder({
   const [connectionId, setConnectionId] = useState(start?.connection_id ?? (usable.length === 1 ? usable[0].id : ""));
   const [sheet, setSheet] = useState<SheetsDraft>(() => sheetDraftOf(component));
   const [qbo, setQbo] = useState<QuickBooksRef>(component?.provider === "quickbooks" ? (component.source_ref as QuickBooksRef) : DEFAULT_QBO);
+  const [monday, setMonday] = useState<MondayRef>(component?.provider === "monday" ? (component.source_ref as MondayRef) : EMPTY_MONDAY);
+  const [mondayTitle, setMondayTitle] = useState("");
   const [title, setTitle] = useState(start?.title ?? "");
   const [format, setFormat] = useState(start?.format ?? "number");
   const [formatChosen, setFormatChosen] = useState(Boolean(start));
@@ -267,7 +272,8 @@ export default function ReportBuilder({
   const qboMetricDef = qboMetric(qbo.metric) ?? QBO_METRICS[0];
   const qboAllowed = breakdownsFor(viz, qboMetricDef);
   const qboRef: QuickBooksRef = qboAllowed.includes(qbo.breakdown) ? qbo : { ...qbo, breakdown: qboAllowed[0] };
-  const sourceRef = refOf(provider, sheet, qboRef);
+  const mondayRef = mondayRefFor(viz, monday);
+  const sourceRef = refOf(provider, sheet, qboRef, mondayRef);
   const draft: ReportDraft = { title, viz_type: viz, provider, connection_id: connectionId, source_ref: sourceRef, format: formatChosen ? format : defaultFormat(provider) };
   const refKey = JSON.stringify([provider, viz, connectionId, sourceRef]);
 
@@ -286,9 +292,10 @@ export default function ReportBuilder({
     if (step === 2) {
       if (!cleanSourceRef(provider, viz, sourceRef)) {
         const charts = viz !== "number" && viz !== "table";
+        if (provider === "monday") return setProblem(mondayRef.board_id ? "Choose the column to read, or count the board's items instead." : "Choose a board.");
         return setProblem(provider === "quickbooks" ? "Choose a figure and a period." : charts ? "Pick one row or column of values. Labels, if any, must be the same length." : "Open a sheet and pick the cells to read.");
       }
-      if (!title.trim()) setTitle(suggestTitle(draft));
+      if (!title.trim()) setTitle(provider === "monday" ? mondayTitle : suggestTitle(draft));
     }
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   }
@@ -335,7 +342,7 @@ export default function ReportBuilder({
             <fieldset>
               <legend className={labelClass}>Where the figures come from</legend>
               {sources.length === 0 ? (
-                <p className={`mt-2 ${secondaryClass}`}>No Google Sheets or QuickBooks account is connected yet. Connect one in Settings, then come back.</p>
+                <p className={`mt-2 ${secondaryClass}`}>No Google Sheets, QuickBooks or Monday.com account is connected yet. Connect one in Settings, then come back.</p>
               ) : (
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   {sources.map((c) => (
@@ -357,6 +364,17 @@ export default function ReportBuilder({
           {step === 2 && connection ? (
             provider === "google_sheets" ? (
               <SheetsData companyId={companyId} connectionId={connection.id} viz={viz} sheet={sheet} onChange={setSheet} />
+            ) : provider === "monday" ? (
+              <MondayData
+                companyId={companyId}
+                connectionId={connection.id}
+                viz={viz}
+                value={mondayRef}
+                onChange={(next, suggested) => {
+                  setMonday(next);
+                  setMondayTitle(suggested);
+                }}
+              />
             ) : (
               <QuickBooksData viz={viz} value={qboRef} onChange={setQbo} />
             )

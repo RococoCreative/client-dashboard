@@ -18,6 +18,10 @@ export type ReportComponentPatch = Partial<Omit<ReportComponentInput, "company_i
 export interface ReportPreview { data: ReportData | null; error: ReportErrorCode | null }
 export interface SheetGrid { title: string; tabs: Array<{ gid: number; title: string }>; tab: { gid: number; title: string }; range: string; cells: string[][] }
 export interface SheetGridAnswer { grid: SheetGrid | null; error: ReportErrorCode | null }
+export interface MondayBoardSummary { id: string; name: string; workspace: string | null }
+export interface MondayBoard { id: string; name: string; groups: Array<{ id: string; title: string }>; columns: Array<{ id: string; title: string; type: string }> }
+export interface MondayBoardsAnswer { boards: MondayBoardSummary[] | null; error: ReportErrorCode | null }
+export interface MondayBoardAnswer { board: MondayBoard | null; error: ReportErrorCode | null }
 export interface PreviewRequest { company_id: string; connection_id: string; provider: ReportProvider; viz_type: VizType; source_ref: unknown }
 
 export async function listReportComponents(companyId: string): Promise<ReportComponent[]> {
@@ -94,6 +98,30 @@ export async function readSheetGrid(companyId: string, connectionId: string, spr
   } catch (err) {
     const code = codeFor(err);
     if (code) return { grid: null, error: code };
+    throw err;
+  }
+}
+
+// The boards the company's connected monday.com account can see, for choosing one.
+export async function listMondayBoards(companyId: string, connectionId: string): Promise<MondayBoardsAnswer> {
+  try {
+    const answer = await invokeFunction<MondayBoardsAnswer>("connections/reports/boards", { company_id: companyId, connection_id: connectionId });
+    return { boards: answer.boards ?? null, error: cleanCode(answer.error) };
+  } catch (err) {
+    const code = codeFor(err);
+    if (code) return { boards: null, error: code };
+    throw err;
+  }
+}
+
+// One board's groups and columns, by name, for choosing what a component reads.
+export async function readMondayBoard(companyId: string, connectionId: string, boardId: string): Promise<MondayBoardAnswer> {
+  try {
+    const answer = await invokeFunction<MondayBoardAnswer>("connections/reports/board", { company_id: companyId, connection_id: connectionId, board_id: boardId });
+    return { board: answer.board ?? null, error: cleanCode(answer.error) };
+  } catch (err) {
+    const code = codeFor(err);
+    if (code) return { board: null, error: code };
     throw err;
   }
 }

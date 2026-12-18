@@ -72,7 +72,9 @@ describe("the connections catalog", () => {
     expect(cardNames(group("Financials"))).toEqual(["Google Sheets", "QuickBooks Online", "Xero"]);
     expect(cardNames(group("Production"))).toEqual(["JobTread", "Buildertrend", "CompanyCam"]);
     expect(cardNames(group("Marketing & Sales"))).toEqual(["GoHighLevel", "HubSpot"]);
-    expect(cardNames(group("Productivity"))).toEqual(["Monday.com", "Asana", "Google Calendar"]);
+    expect(cardNames(group("Productivity"))).toEqual(["Monday.com", "Monday.com figures", "Asana", "Google Calendar"]);
+    // Monday.com has two cards: the board links, and the read-only sign-in a dashboard reads figures through.
+    expect(within(card("Monday.com figures")).getByRole("button", { name: "Connect Monday.com figures" })).toBeInTheDocument();
     expect(within(card("Google Sheets")).getByText("Connected")).toBeInTheDocument();
     expect(within(card("QuickBooks Online")).getByText("Not connected")).toBeInTheDocument();
     expect(within(card("QuickBooks Online")).getByRole("button", { name: "Connect QuickBooks Online" })).toBeInTheDocument();
@@ -85,10 +87,11 @@ describe("the connections catalog", () => {
   it("shows the summary strip counts from the cards", async () => {
     renderCatalog();
     await findCard("QuickBooks Online");
-    // Google Sheets, GoHighLevel and Monday's links; nothing in error; QuickBooks ready to connect.
+    // Google Sheets, GoHighLevel and Monday's links; nothing in error; QuickBooks and Monday.com
+    // figures ready to connect.
     expect(figure("Connected")).toBe("3");
     expect(figure("Need attention")).toBe("0");
-    expect(figure("Available")).toBe("1");
+    expect(figure("Available")).toBe("2");
   });
 
   it("filters by group chip and by the Connected chip, and searches by name or description", async () => {
@@ -124,13 +127,14 @@ describe("the connections catalog", () => {
   });
 
   it("shows Not available yet and no Connect when loadConnectorSetup says QuickBooks keys are missing", async () => {
-    setMockConnectorSetup({ quickbooks: false, gohighlevel: true, google_sheets: true });
+    setMockConnectorSetup({ quickbooks: false, gohighlevel: true, google_sheets: true, monday: true });
     renderCatalog();
     const qbo = await findCard("QuickBooks Online");
     expect(within(qbo).getByText("Not available yet")).toBeInTheDocument();
     expect(within(qbo).getByText("Your hub administrator is setting this up.")).toBeInTheDocument();
     expect(within(qbo).queryByRole("button")).not.toBeInTheDocument();
-    expect(figure("Available")).toBe("0");
+    // Monday.com figures is still ready to connect.
+    expect(figure("Available")).toBe("1");
   });
 
   it("treats a null setup status as keys in, and a Rococo admin's line reads 'Setup status unavailable.'", async () => {
@@ -168,7 +172,7 @@ describe("the connections catalog", () => {
     renderCatalog();
     const qbo = await findCard("QuickBooks Online");
     expect(within(qbo).getByText("Not connected")).toBeInTheDocument();
-    release({ quickbooks: false, gohighlevel: true, google_sheets: true });
+    release({ quickbooks: false, gohighlevel: true, google_sheets: true, monday: true });
     expect(await within(qbo).findByText("Not available yet")).toBeInTheDocument();
     expect(within(qbo).getByText("Your hub administrator is setting this up.")).toBeInTheDocument();
     expect(within(qbo).queryByRole("button")).not.toBeInTheDocument();
@@ -216,7 +220,7 @@ describe("the connections catalog", () => {
   });
 
   it("a Rococo admin sees each card's setup line with the two secret names when keys are missing; a company admin never sees them", async () => {
-    setMockConnectorSetup({ quickbooks: false, gohighlevel: true, google_sheets: true });
+    setMockConnectorSetup({ quickbooks: false, gohighlevel: true, google_sheets: true, monday: true });
     const { unmount } = renderCatalog(kingdomRococo);
     expect(within(await findCard("QuickBooks Online")).getByText("Rococo: app keys missing. Add QBO_CLIENT_ID and QBO_CLIENT_SECRET.")).toBeInTheDocument();
     expect(within(card("GoHighLevel")).getByText("Rococo: app keys added.")).toBeInTheDocument();
@@ -579,7 +583,7 @@ describe("the detail panel", () => {
 
   it("reaches Disconnect on a card in error whose keys are missing, with the blocked line in place of Reconnect", async () => {
     const user = userEvent.setup();
-    setMockConnectorSetup({ quickbooks: true, gohighlevel: false, google_sheets: true });
+    setMockConnectorSetup({ quickbooks: true, gohighlevel: false, google_sheets: true, monday: true });
     await ghlInError();
     renderCatalog();
     const ghl = await findCard("GoHighLevel");
@@ -637,7 +641,7 @@ describe("the detail panel", () => {
 
   it("Reconnect is absent and the blocked line shows when keys are missing on a connected card", async () => {
     const user = userEvent.setup();
-    setMockConnectorSetup({ quickbooks: true, gohighlevel: false, google_sheets: true });
+    setMockConnectorSetup({ quickbooks: true, gohighlevel: false, google_sheets: true, monday: true });
     renderCatalog();
     const ghl = await findCard("GoHighLevel");
     expect(within(ghl).getByText("Connected")).toBeInTheDocument();

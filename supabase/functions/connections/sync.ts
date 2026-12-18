@@ -204,6 +204,12 @@ export function quickBooksKeys(): { clientId: string; clientSecret: string } | n
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 
+export function mondayKeys(): { clientId: string; clientSecret: string } | null {
+  const clientId = Deno.env.get("MONDAY_CLIENT_ID");
+  const clientSecret = Deno.env.get("MONDAY_CLIENT_SECRET");
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
 // Both providers, each read-only; one whose app keys are missing fails its sources with a plain line.
 export function adaptersFor(tokens: TokenStore): AdapterRegistry {
   const google = googleKeys();
