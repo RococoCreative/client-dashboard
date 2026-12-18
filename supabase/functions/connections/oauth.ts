@@ -252,8 +252,11 @@ const monday: ProviderDef = {
   label: "Monday.com",
   env: PROVIDER_SECRETS.monday,
   authorizeUrl: ({ clientId, redirectUri, state, codeChallenge }) => {
-    const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, state, scope: MONDAY_SCOPES, code_challenge: codeChallenge, code_challenge_method: "S256" });
-    return `https://auth.monday.com/oauth2/authorize?${q.toString()}`;
+    // force_install_if_needed sends an account that does not have the app yet to install it and
+    // then back to the sign-in. The space between the scopes is sent as %20, never as the form
+    // encoding's plus, which monday refused as an unknown scope (a real plus is already %2B).
+    const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, state, scope: MONDAY_SCOPES, code_challenge: codeChallenge, code_challenge_method: "S256", force_install_if_needed: "true" });
+    return `https://auth.monday.com/oauth2/authorize?${q.toString().replace(/\+/g, "%20")}`;
   },
   exchange: async ({ clientId, clientSecret, code, redirectUri, codeVerifier }) => {
     const response = await fetch(MONDAY_TOKEN_URL, {

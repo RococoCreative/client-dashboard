@@ -291,6 +291,23 @@ describe("the monday.com sign-in", () => {
   });
 });
 
+describe("the address a monday.com sign-in starts at", () => {
+  // oauth.ts reads the function's environment, so it is read here as text.
+  it("sends the space between scopes as %20, and sends an account without the app to install it", async () => {
+    // A non-literal specifier keeps node:fs out of the app's type check, which has no Node types.
+    const fsModule = "node:fs";
+    const fs = (await import(/* @vite-ignore */ fsModule)) as { readFileSync(path: URL, encoding: "utf8"): string };
+    const here = import.meta.url;
+    const source = fs.readFileSync(new URL("../../../supabase/functions/connections/oauth.ts", here), "utf8");
+    const monday = source.slice(source.indexOf("const monday: ProviderDef"), source.indexOf("const PROVIDERS"));
+    expect(monday).toContain('.replace(/\\+/g, "%20")');
+    expect(monday).toContain('force_install_if_needed: "true"');
+    expect(monday).toContain('code_challenge_method: "S256"');
+    // What the encoding comes to for the scopes asked for.
+    expect(new URLSearchParams({ scope: MONDAY_SCOPES }).toString().replace(/\+/g, "%20")).toBe("scope=boards%3Aread%20account%3Aread");
+  });
+});
+
 describe("choosing a board", () => {
   it("lists the boards the account can see, leaving out sub-item boards and documents", async () => {
     const h = harness(fresh, [
