@@ -254,11 +254,12 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   on the Dashboards page: a link's tool may be Airtable or Looker Studio, and an embed link must
   sit on a trusted host). Live, `external_links` carries the wider tool check and
   `external_links_embed_host_check`. It depends on `0031`.
-- **Written, not applied yet:** `0058_monday_connection` (monday.com as a connection and as a
-  report source: widens `company_connections_provider_check` and
-  `report_components_provider_check`). The `connections` function must be redeployed with it, and
-  `MONDAY_CLIENT_ID` and `MONDAY_CLIENT_SECRET` set, before a company can connect. It depends on
-  `0056`.
+- **Applied 2026-12-18 (through the Supabase connector, checked live):** `0058_monday_connection`
+  (monday.com as a connection and as a report source). Live, `company_connections_provider_check`
+  and `report_components_provider_check` both name `monday`. The `connections` function was
+  redeployed the same day (version 17) with the monday.com sign-in and the `/reports/boards` and
+  `/reports/board` routes, and `MONDAY_CLIENT_ID` and `MONDAY_CLIENT_SECRET` are set. No company
+  has signed in to monday.com yet. It depends on `0056`.
 - **Next free number:** `0059`.
 
 Two sessions working at once is how numbers collide. Before writing a migration, check this
