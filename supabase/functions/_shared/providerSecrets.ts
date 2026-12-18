@@ -10,6 +10,7 @@ export const PROVIDER_SECRETS: Record<ProviderKey, { id: string; secret: string 
   gohighlevel: { id: "GHL_CLIENT_ID", secret: "GHL_CLIENT_SECRET" },
   quickbooks: { id: "QBO_CLIENT_ID", secret: "QBO_CLIENT_SECRET" },
   google_sheets: { id: "GOOGLE_CLIENT_ID", secret: "GOOGLE_CLIENT_SECRET" },
+  monday: { id: "MONDAY_CLIENT_ID", secret: "MONDAY_CLIENT_SECRET" },
 };
 
 // True for a provider only when both of its values are set and non-empty.

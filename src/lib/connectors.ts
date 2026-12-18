@@ -87,6 +87,13 @@ export const CONNECTORS: readonly Connector[] = [
     how: "links", availability: "links", linkProvider: "monday", requiresModule: "external_links",
   },
   {
+    key: "monday_figures", name: "Monday.com figures", group: "productivity", monogram: "MF",
+    description: "Totals, averages and counts from the company's boards. Read-only.",
+    how: "sign_in", availability: "live", provider: "monday", requiresModule: "data_sources",
+    feeds: ["Dashboards: figures and charts from a board"],
+    secretNames: ["MONDAY_CLIENT_ID", "MONDAY_CLIENT_SECRET"],
+  },
+  {
     key: "asana", name: "Asana", group: "productivity", monogram: "A",
     description: "Projects and task lists.",
     how: "sign_in", availability: "soon",

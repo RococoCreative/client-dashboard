@@ -119,7 +119,7 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   were written before `0028` existed.
 - **Not applied yet:** `0032_sync_schedule`, which waits on its two Vault entries
   (`sync_cron_secret` and `sync_function_url`) and the Google keys. It does not depend on `0035`.
-  So `0001` to `0054` are not all live; `0032` is the gap. The next free number is `0058`.
+  So `0001` to `0054` are not all live; `0032` is the gap. The next free number is `0059`.
 - **Written, not applied yet:** `0055_gsr_integrity` (the GSR QA fixes: a locked or omitted month's
   goals hold whatever `employee_id` a request sends, ratings freeze into scored reviews only and
   also when a review is inserted complete, a cycle stays in its company and keeps its cadence and
@@ -254,7 +254,13 @@ project `jjdcejevdqpwuastsmpq`, as of 2026-11-25:
   on the Dashboards page: a link's tool may be Airtable or Looker Studio, and an embed link must
   sit on a trusted host). Live, `external_links` carries the wider tool check and
   `external_links_embed_host_check`. It depends on `0031`.
-- **Next free number:** `0058`.
+- **Applied 2026-12-18 (through the Supabase connector, checked live):** `0058_monday_connection`
+  (monday.com as a connection and as a report source). Live, `company_connections_provider_check`
+  and `report_components_provider_check` both name `monday`. The `connections` function was
+  redeployed the same day (version 17) with the monday.com sign-in and the `/reports/boards` and
+  `/reports/board` routes, and `MONDAY_CLIENT_ID` and `MONDAY_CLIENT_SECRET` are set. No company
+  has signed in to monday.com yet. It depends on `0056`.
+- **Next free number:** `0059`.
 
 Two sessions working at once is how numbers collide. Before writing a migration, check this
 list and the open branches, take the next free number, and add it here in the same change.
@@ -1118,10 +1124,13 @@ needs these secrets (Dashboard, Edge Functions, Secrets):
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: from a Google Cloud OAuth client of type Web
   application owned by Rococo, with the scopes
   `openid email https://www.googleapis.com/auth/spreadsheets.readonly`.
+- `MONDAY_CLIENT_ID` and `MONDAY_CLIENT_SECRET`: from a monday.com developer app owned by Rococo
+  (OAuth 2.1, which always uses a proof key) with the scopes `boards:read account:read` and
+  nothing more.
 - `SYNC_CRON_SECRET`: a long random string, for example from `openssl rand -hex 32`; the hourly
   tick sends it, and Vault keeps the same value as `sync_cron_secret`.
 
-All three provider apps (HighLevel, Intuit and Google) must list the same single redirect URL:
+All four provider apps (HighLevel, Intuit, Google and monday.com) must list the same single redirect URL:
 `https://<project-ref>.supabase.co/functions/v1/connections/callback`. Until both of a tool's
 keys are in place, its card on Settings > Connections reads Not available yet and offers no
 Connect, once the function is deployed with `/status`. Before that redeploy the card treats the
@@ -1270,13 +1279,19 @@ and saves one row in `report_components` (0056). That row is the whole definitio
 buttons or the keyboard, edited and deleted from their own card.
 
 - **Read-only, by construction.** Google is asked for `spreadsheets.readonly` and nothing more, and
-  QuickBooks for its accounting scope, read through GET only. The browser never calls a provider:
+  QuickBooks for its accounting scope, read through GET only. monday.com is asked for
+  `boards:read account:read`, and the only documents the function can send it are the fixed
+  queries in `_shared/reports/monday.ts` (a test fails if one is ever a mutation). The browser never calls a provider:
   the `connections` function reads for it (`/reports/data`, `/reports/preview`, `/reports/grid`).
 - **One interface for every source.** `supabase/functions/_shared/reports/types.ts` defines
   `ReportAdapter`: `read(ref, viz, context)` returns a number, a series or a table. Google Sheets
-  (`sheetsAdapter.ts`) and QuickBooks (`quickbooksAdapter.ts`) are two entries in a registry. A new
+  (`sheetsAdapter.ts`), QuickBooks (`quickbooksAdapter.ts`) and monday.com (`mondayAdapter.ts`)
+  are entries in a registry. A new
   source is a new adapter, a provider value in 0056's check, and its picker in `ReportBuilder`.
-- **What a component points at.** Google Sheets: a spreadsheet id, a tab by its gid (so a renamed
+- **What a component points at.** monday.com: a board, what to work out (a total, an average or a
+  count of items), a numbers or formula column, an optional group, and for a chart or table what
+  to split by (the board's groups, or a status, dropdown or people column). A board is read
+  whole, up to 10,000 items; past that the component says so and shows no partial total. Google Sheets: a spreadsheet id, a tab by its gid (so a renamed
   tab still reads), a values range and an optional labels range. QuickBooks: a figure from the
   fixed catalog (`quickbooksCatalog.ts`), a period and a breakdown; nobody types a query. Both are
   checked by `config.ts`, in the app before saving and in the function before every read.

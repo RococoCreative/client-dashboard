@@ -82,7 +82,7 @@ export async function discardConnection(pendingId: string): Promise<{ revoked: b
   return { revoked: revokes(claim(pendingId).answer.provider) };
 }
 
-const ALL_KEYS: Record<ConnectionProvider, boolean> = { gohighlevel: true, quickbooks: true, google_sheets: true };
+const ALL_KEYS: Record<ConnectionProvider, boolean> = { gohighlevel: true, quickbooks: true, google_sheets: true, monday: true };
 let setup: Record<ConnectionProvider, boolean> | null = { ...ALL_KEYS };
 let missingSecrets: FlowSecretName[] = [];
 

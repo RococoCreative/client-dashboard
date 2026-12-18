@@ -77,8 +77,11 @@ is the domain model), then src/lib/gsr/scoring.ts (the ported Klasik scoring eng
    and account ids live in `connection_tokens`, which only that function reads, sealed with
    `TOKEN_ENCRYPTION_KEY` (AES-256-GCM, `_shared/tokenCrypto.ts`); the browser sees status rows
    and never calls a provider. A connection finishes only when the admin who started it
-   confirms it in the hub (0052, `connection_pending`). A custom report component (0056,
-   `report_components`) is read the same way: the function reads its figures with GET only, for the
+   confirms it in the hub (0052, `connection_pending`). Where a provider asks for a proof key
+   (monday.com), it is worked out from the sign-in's own nonce and the state secret
+   (`_shared/pkce.ts`) and never stored. A custom report component (0056,
+   `report_components`) is read the same way: the function only ever reads its figures, never writes (GET, or for monday.com one of the
+   fixed queries in `_shared/reports/monday.ts`, with read scopes alone), for the
    components the caller's own JWT can read, through one `ReportAdapter` per source
    (`_shared/reports`); a failed read is a code from a fixed list, never a provider's words, and
    kept figures (`report_component_data`) have no grant to the browser. The `notify` Edge Function (`supabase/functions/notify`) sends the

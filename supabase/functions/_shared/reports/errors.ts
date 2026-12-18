@@ -23,6 +23,10 @@ export const REPORT_ERROR_TEXT: Record<ReportErrorCode, string> = {
   metric_missing: "QuickBooks did not report that figure for this period.",
   connection_changed: "The connection changed while this was being read. Refresh to try again.",
   module_off: "Data sources are turned off for this company.",
+  board_not_found: "That board was not found. It may have been deleted, or the connected account can no longer see it.",
+  column_not_found: "That column is no longer on the board, or no longer holds numbers. Edit this component and choose the column again.",
+  no_values: "No item on that board has a value there yet.",
+  too_many_rows: "That board has more items than the hub reads at once. Edit this component and narrow it to one group.",
 };
 
 export const REPORT_ERROR_CODES = Object.keys(REPORT_ERROR_TEXT) as ReportErrorCode[];

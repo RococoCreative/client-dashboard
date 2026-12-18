@@ -901,11 +901,12 @@ export const CAMPAIGN_CHANNELS = [
 // and each sign-in's single-use nonce in connection_states, which only the connections Edge
 // Function reads, so neither has a type here. A new provider is a new key here and a new entry
 // in that function's registry.
-export type ConnectionProvider = "gohighlevel" | "quickbooks" | "google_sheets";
+export type ConnectionProvider = "gohighlevel" | "quickbooks" | "google_sheets" | "monday";
 export const CONNECTION_PROVIDER_LABELS: Record<ConnectionProvider, string> = {
   gohighlevel: "GoHighLevel",
   quickbooks: "QuickBooks Online",
   google_sheets: "Google Sheets",
+  monday: "Monday.com",
 };
 // A tool a company has asked for from the Connections catalog (0050): one row per company per tool,
 // keyed by the catalog's connector key (src/lib/connectors.ts). Members and Rococo read; admins of
@@ -1080,7 +1081,7 @@ export interface Win {
 // (0056). The row is the whole definition: what is drawn, which connection it reads, what it
 // reads there, how it is formatted and where it sits. The shapes a read works with live in
 // supabase/functions/_shared/reports/types.ts, shared with the connections function.
-export type { VizType, ReportProvider, SheetsRef, QuickBooksRef, SourceRef, ReportData, ReportResult, ReportErrorCode, SeriesPoint, TableCell } from "../../supabase/functions/_shared/reports/types.ts";
+export type { VizType, ReportProvider, SheetsRef, QuickBooksRef, MondayRef, MondayCombine, MondaySplit, SourceRef, ReportData, ReportResult, ReportErrorCode, SeriesPoint, TableCell } from "../../supabase/functions/_shared/reports/types.ts";
 export type ReportFormat = "number" | "currency" | "percent";
 export interface ReportOptions {
   format?: ReportFormat;

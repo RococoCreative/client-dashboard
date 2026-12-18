@@ -4,7 +4,7 @@
 // hold one rule. Nothing here is taken on trust: ids, ranges and figure names are all matched.
 import { isLine, normalizeRange, parseRange, cellCount } from "./a1.ts";
 import { breakdownsFor, qboMetric, QBO_PERIODS } from "./quickbooksCatalog.ts";
-import { REPORT_PROVIDERS, VIZ_TYPES, type QuickBooksRef, type ReportProvider, type SheetsRef, type SourceRef, type VizType } from "./types.ts";
+import { REPORT_PROVIDERS, VIZ_TYPES, type MondayCombine, type MondayRef, type MondaySplit, type QuickBooksRef, type ReportProvider, type SheetsRef, type SourceRef, type VizType } from "./types.ts";
 
 const SPREADSHEET_ID = /^[A-Za-z0-9_-]{10,200}$/;
 
@@ -40,6 +40,42 @@ export function cleanQuickBooksRef(ref: unknown, viz: VizType): QuickBooksRef | 
   return breakdown ? { metric: metric.key, period, breakdown } : null;
 }
 
+const MONDAY_BOARD_ID = /^[0-9]{1,20}$/;
+const MONDAY_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const MONDAY_COMBINES: readonly MondayCombine[] = ["sum", "average", "count"];
+const mondayId = (value: unknown): string | null => (typeof value === "string" && MONDAY_ID.test(value) ? value : null);
+
+// A number is one figure for the whole board or one group. A chart or a table is one figure per
+// group, or per value of a column. A sum or an average names the numbers column it works on; a
+// count of items names none. Every id is matched to the shape monday gives its ids.
+export function cleanMondayRef(ref: unknown, viz: VizType): MondayRef | null {
+  if (!isRecord(ref)) return null;
+  if (typeof ref.board_id !== "string" || !MONDAY_BOARD_ID.test(ref.board_id)) return null;
+  const combine = MONDAY_COMBINES.find((c) => c === ref.combine);
+  if (!combine) return null;
+  const column_id = combine === "count" ? null : mondayId(ref.column_id);
+  if (combine !== "count" && !column_id) return null;
+  let split: MondaySplit;
+  if (viz === "number") {
+    if (ref.split !== undefined && ref.split !== null && ref.split !== "none") return null;
+    split = "none";
+  } else if (ref.split === "group" || ref.split === "column") split = ref.split;
+  else return null;
+  const split_column_id = split === "column" ? mondayId(ref.split_column_id) : null;
+  if (split === "column" && (!split_column_id || split_column_id === column_id)) return null;
+  // One group split by group is a single bar, so a split by group reads the whole board.
+  const hasGroup = ref.group_id !== null && ref.group_id !== undefined && ref.group_id !== "";
+  const group_id = split === "group" || !hasGroup ? null : mondayId(ref.group_id);
+  if (split !== "group" && hasGroup && !group_id) return null;
+  return { board_id: ref.board_id, combine, column_id, group_id, split, split_column_id };
+}
+
+const CLEANERS: Record<ReportProvider, (ref: unknown, viz: VizType) => SourceRef | null> = {
+  google_sheets: cleanSheetsRef,
+  quickbooks: cleanQuickBooksRef,
+  monday: cleanMondayRef,
+};
+
 export function cleanSourceRef(provider: ReportProvider, viz: VizType, ref: unknown): SourceRef | null {
-  return provider === "google_sheets" ? cleanSheetsRef(ref, viz) : cleanQuickBooksRef(ref, viz);
+  return CLEANERS[provider](ref, viz);
 }

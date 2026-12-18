@@ -1,5 +1,5 @@
 // The one place Company Hub talks to an outside system's sign-in. A company's admin connects
-// that company's own GoHighLevel, QuickBooks or Google account from Settings; the tokens land
+// that company's own GoHighLevel, QuickBooks, Google or monday.com account from Settings; the tokens land
 // sealed in connection_tokens, which only this function (holding the service role) can read. The
 // browser never sees a provider secret, token or account id, and nothing is shared between companies.
 //
@@ -18,6 +18,8 @@
 //   POST /reports/data    { company_id, refresh?, component_id? } -> { results }
 //   POST /reports/preview { company_id, connection_id, provider, viz_type, source_ref } -> { data, error }
 //   POST /reports/grid    { company_id, connection_id, spreadsheet_id, gid } -> { grid, error }
+//   POST /reports/boards  { company_id, connection_id }           -> { boards, error }
+//   POST /reports/board   { company_id, connection_id, board_id } -> { board, error }
 //
 // A connection finishes only when the admin who started it confirms it in the hub. The callback
 // does not connect anything: it exchanges the code, parks the sealed result in connection_pending
@@ -51,7 +53,7 @@
 // may be sent back to), ALLOW_LOCALHOST_RETURN (optional, development only: exactly "true" lets
 // localhost be a return address; unset in production), GHL_CLIENT_ID, GHL_CLIENT_SECRET,
 // QBO_CLIENT_ID, QBO_CLIENT_SECRET, QBO_ENVIRONMENT (sandbox or production), GOOGLE_CLIENT_ID,
-// GOOGLE_CLIENT_SECRET, SYNC_CRON_SECRET (the secret the hourly tick sends). SUPABASE_URL,
+// GOOGLE_CLIENT_SECRET, MONDAY_CLIENT_ID, MONDAY_CLIENT_SECRET, SYNC_CRON_SECRET (the secret the hourly tick sends). SUPABASE_URL,
 // SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by the platform.
 import {
   PENDING_GONE,
@@ -67,13 +69,14 @@ import {
   withQuery,
 } from "../_shared/connectFlow.ts";
 import { readState, signState } from "../_shared/connectState.ts";
+import { pkceChallenge, pkceVerifier } from "../_shared/pkce.ts";
 import { NO_STORE } from "../_shared/headers.ts";
 import { flowSecretsReady, keysPresent } from "../_shared/providerSecrets.ts";
 import { TOKENS_NOT_SET_UP, TokenKeyError, loadTokenKeys, openTokens, sealTokens, tokenKeyProblem, type TokenKeys } from "../_shared/tokenCrypto.ts";
 import { CORS, HttpError, json, requireAdmin, requireMember, service, signedInProfileId } from "./http.ts";
 import { ConnectError, REDIRECT_URI, credentialsFor, providerFor, readCredentials, revokeGrant, type Exchanged } from "./oauth.ts";
 import { claimPending, handBackPending, loadPending, parkPending, sweepExpiredPending } from "./pending.ts";
-import { handleReportData, handleReportGrid, handleReportPreview } from "./reports.ts";
+import { handleReportBoard, handleReportBoards, handleReportData, handleReportGrid, handleReportPreview } from "./reports.ts";
 import { handleSyncDescribe, handleSyncRun, handleSyncTick } from "./sync.ts";
 
 const STATE_SECRET = Deno.env.get("CONNECTIONS_STATE_SECRET") ?? "";
@@ -148,7 +151,9 @@ async function handleStart(req: Request): Promise<Response> {
   // The nonce the callback must find, good until the state itself expires.
   const { error: nonceError } = await admin.from("connection_states").insert({ nonce, company_id: body.company_id, expires_at: new Date(expires * 1000).toISOString() });
   if (nonceError) throw new HttpError(500, "The connection could not be started. Try again.");
-  return json(200, { url: def.authorizeUrl({ clientId, redirectUri: REDIRECT_URI, state }) });
+  // The proof key is worked out from the nonce and the state secret, so nothing more is stored.
+  const codeChallenge = await pkceChallenge(await pkceVerifier(nonce, STATE_SECRET));
+  return json(200, { url: def.authorizeUrl({ clientId, redirectUri: REDIRECT_URI, state, codeChallenge }) });
 }
 
 // Every outcome is a bare 302. A state that does not verify goes to the app's fallback address
@@ -189,7 +194,8 @@ async function handleCallback(req: Request): Promise<Response> {
     const keys = await loadTokenKeys(readEnv);
     let exchanged: Exchanged;
     try {
-      exchanged = await def.exchange({ ...creds, code, redirectUri: REDIRECT_URI, query: url.searchParams });
+      const codeVerifier = await pkceVerifier(claims.n, STATE_SECRET);
+      exchanged = await def.exchange({ ...creds, code, redirectUri: REDIRECT_URI, query: url.searchParams, codeVerifier });
     } catch (err) {
       // Refused after the provider issued tokens (Google with no account, a GoHighLevel
       // agency-wide install): hand that grant back, unless it could cut off a live connection.
@@ -385,6 +391,8 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST" && path.endsWith("/reports/data")) return await handleReportData(req);
     if (req.method === "POST" && path.endsWith("/reports/preview")) return await handleReportPreview(req);
     if (req.method === "POST" && path.endsWith("/reports/grid")) return await handleReportGrid(req);
+    if (req.method === "POST" && path.endsWith("/reports/boards")) return await handleReportBoards(req);
+    if (req.method === "POST" && path.endsWith("/reports/board")) return await handleReportBoard(req);
     if (req.method === "POST" && path.endsWith("/status")) return await handleStatus(req);
     if (req.method === "POST" && path.endsWith("/start")) return await handleStart(req);
     if (req.method === "GET" && path.endsWith("/callback")) return await handleCallback(req);

@@ -317,17 +317,25 @@ describe("function hygiene", () => {
   it("a pending connection's id is minted fresh, never taken from the state's nonce", async () => {
     const files = await readFunctions();
     const connections = files.filter((f) => f.path.startsWith("connections/"));
-    // The state's nonce is read once, in the statement that redeems it on connection_states.
+    // The state's nonce is read twice and no more: in the statement that redeems it on
+    // connection_states, and in the one that works the sign-in's proof key out of it (a one-way
+    // HMAC under the state secret, _shared/pkce.ts), which is sent only to the provider's token
+    // endpoint.
     const reads = connections.flatMap((file) => {
       const code = codeOf(file.text);
       return [...code.matchAll(/\bclaims\s*(?:\??\.\s*n\b|\[\s*["'`]n["'`]\s*\])/g)].map((m) => {
         const statementStart = code.lastIndexOf("await ", m.index!);
         const statement = code.slice(statementStart, code.indexOf(";", m.index!));
-        return { at: `${file.path}:${lineAt(code, m.index!)}`, redeems: /\.from\("connection_states"\)\s*\.delete\(\)/.test(statement) };
+        return {
+          at: `${file.path}:${lineAt(code, m.index!)}`,
+          redeems: /\.from\("connection_states"\)\s*\.delete\(\)/.test(statement),
+          proofKey: /^await pkceVerifier\(claims\.n, STATE_SECRET\)$/.test(statement.trim()),
+        };
       });
     });
-    expect(reads).toHaveLength(1);
-    expect(reads[0].redeems, reads[0].at).toBe(true);
+    expect(reads.filter((r) => r.redeems)).toHaveLength(1);
+    expect(reads.filter((r) => r.proofKey)).toHaveLength(1);
+    expect(reads.filter((r) => !r.redeems && !r.proofKey).map((r) => r.at)).toEqual([]);
     // Nor is it taken out of the claims by destructuring or kept under another name.
     const destructured = connections.filter((f) => /\{[^}]*\bn\b[^}]*\}\s*=\s*[\w.]*claims\b/.test(codeOf(f.text))).map((f) => f.path);
     expect(destructured).toEqual([]);

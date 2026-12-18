@@ -12,6 +12,10 @@ export type ReportComponentPatch = Partial<Omit<ReportComponentInput, "company_i
 export interface ReportPreview { data: ReportData | null; error: ReportErrorCode | null }
 export interface SheetGrid { title: string; tabs: Array<{ gid: number; title: string }>; tab: { gid: number; title: string }; range: string; cells: string[][] }
 export interface SheetGridAnswer { grid: SheetGrid | null; error: ReportErrorCode | null }
+export interface MondayBoardSummary { id: string; name: string; workspace: string | null }
+export interface MondayBoard { id: string; name: string; groups: Array<{ id: string; title: string }>; columns: Array<{ id: string; title: string; type: string }> }
+export interface MondayBoardsAnswer { boards: MondayBoardSummary[] | null; error: ReportErrorCode | null }
+export interface MondayBoardAnswer { board: MondayBoard | null; error: ReportErrorCode | null }
 export interface PreviewRequest { company_id: string; connection_id: string; provider: ReportProvider; viz_type: VizType; source_ref: unknown }
 
 const STAMP = "2026-11-09T14:00:00.000Z";
@@ -71,7 +75,25 @@ let counter = 0;
 let preview: ReportPreview | null = null;
 let gridAnswer: SheetGridAnswer | null = null;
 let dataFailure: Error | null = null;
-export const reportCalls = { data: [] as Array<{ refresh: boolean; componentId: string | null }>, preview: [] as PreviewRequest[], grid: [] as Array<{ spreadsheetId: string; gid: number | null }> };
+let boardsAnswer: MondayBoardsAnswer | null = null;
+let boardAnswer: MondayBoardAnswer | null = null;
+export const reportCalls = { data: [] as Array<{ refresh: boolean; componentId: string | null }>, preview: [] as PreviewRequest[], grid: [] as Array<{ spreadsheetId: string; gid: number | null }>, boards: [] as string[], board: [] as string[] };
+
+const BOARDS: MondayBoardSummary[] = [
+  { id: "1000000001", name: "Sample sales board", workspace: "Sample workspace" },
+  { id: "1000000002", name: "Sample jobs board", workspace: null },
+];
+const BOARD: Omit<MondayBoard, "id" | "name"> = {
+  groups: [{ id: "sample_open", title: "Sample open" }, { id: "sample_won", title: "Sample won" }],
+  columns: [
+    { id: "name", title: "Name", type: "name" },
+    { id: "sample_value", title: "Sample value", type: "numbers" },
+    { id: "sample_margin", title: "Sample margin", type: "formula" },
+    { id: "sample_stage", title: "Sample stage", type: "status" },
+    { id: "sample_owner", title: "Sample owner", type: "people" },
+    { id: "sample_due", title: "Sample due", type: "date" },
+  ],
+};
 
 export function resetMockReports(): void {
   state = seed();
@@ -79,6 +101,10 @@ export function resetMockReports(): void {
   preview = null;
   gridAnswer = null;
   dataFailure = null;
+  boardsAnswer = null;
+  boardAnswer = null;
+  reportCalls.boards.length = 0;
+  reportCalls.board.length = 0;
   reportCalls.data.length = 0;
   reportCalls.preview.length = 0;
   reportCalls.grid.length = 0;
@@ -92,6 +118,12 @@ export function setMockPreview(next: ReportPreview | null): void {
 }
 export function setMockSheetGrid(next: SheetGridAnswer | null): void {
   gridAnswer = next;
+}
+export function setMockMondayBoards(next: MondayBoardsAnswer | null): void {
+  boardsAnswer = next;
+}
+export function setMockMondayBoard(next: MondayBoardAnswer | null): void {
+  boardAnswer = next;
 }
 export function failMockReportData(error: Error | null): void {
   dataFailure = error;
@@ -163,4 +195,16 @@ export async function readSheetGrid(_companyId: string, _connectionId: string, s
   if (gridAnswer) return gridAnswer;
   const tab = GRID.tabs.find((t) => t.gid === gid) ?? GRID.tabs[0];
   return { grid: { ...GRID, tab }, error: null };
+}
+
+export async function listMondayBoards(_companyId: string, connectionId: string): Promise<MondayBoardsAnswer> {
+  reportCalls.boards.push(connectionId);
+  return boardsAnswer ?? { boards: BOARDS.map((b) => ({ ...b })), error: null };
+}
+
+export async function readMondayBoard(_companyId: string, _connectionId: string, boardId: string): Promise<MondayBoardAnswer> {
+  reportCalls.board.push(boardId);
+  if (boardAnswer) return boardAnswer;
+  const found = BOARDS.find((b) => b.id === boardId);
+  return found ? { board: { id: found.id, name: found.name, ...BOARD }, error: null } : { board: null, error: "board_not_found" };
 }

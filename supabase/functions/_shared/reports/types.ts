@@ -7,8 +7,8 @@ import type { ConnectionRef } from "../sync/types.ts";
 export type VizType = "number" | "bar" | "line" | "pie" | "table";
 export const VIZ_TYPES: readonly VizType[] = ["number", "bar", "line", "pie", "table"];
 
-export type ReportProvider = "google_sheets" | "quickbooks";
-export const REPORT_PROVIDERS: readonly ReportProvider[] = ["google_sheets", "quickbooks"];
+export type ReportProvider = "google_sheets" | "quickbooks" | "monday";
+export const REPORT_PROVIDERS: readonly ReportProvider[] = ["google_sheets", "quickbooks", "monday"];
 
 // A tab is named by its gid, which survives a rename. Ranges are A1 notation without a tab name.
 export interface SheetsRef { spreadsheet_id: string; sheet_gid: number; values_range: string; labels_range: string | null }
@@ -18,7 +18,15 @@ export type QboPeriod = "this_month" | "last_month" | "this_quarter" | "last_qua
 export type QboBreakdown = "total" | "by_month" | "by_account";
 export interface QuickBooksRef { metric: QboMetric; period: QboPeriod; breakdown: QboBreakdown }
 
-export type SourceRef = SheetsRef | QuickBooksRef;
+// A monday.com board read as one figure, or as one figure per group or per value of a column. The
+// board, its columns and its groups are named by monday's own ids, which survive a rename.
+// column_id is the numbers column worked on (none for a count of items); group_id narrows the
+// read to one group; split says what each bar, slice or row stands for.
+export type MondayCombine = "sum" | "average" | "count";
+export type MondaySplit = "none" | "group" | "column";
+export interface MondayRef { board_id: string; combine: MondayCombine; column_id: string | null; group_id: string | null; split: MondaySplit; split_column_id: string | null }
+
+export type SourceRef = SheetsRef | QuickBooksRef | MondayRef;
 
 export type TableCell = string | number | null;
 // A point whose cell was blank or not a number keeps its label and carries null: shown as "-".
@@ -42,7 +50,11 @@ export type ReportErrorCode =
   | "bad_config"
   | "metric_missing"
   | "connection_changed"
-  | "module_off";
+  | "module_off"
+  | "board_not_found"
+  | "column_not_found"
+  | "no_values"
+  | "too_many_rows";
 
 // What a component shows: its figures and when they were read, and, when the latest read failed,
 // why. A failed read keeps the last good figures beside the reason, never in place of them.

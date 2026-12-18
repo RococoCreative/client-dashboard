@@ -28,7 +28,7 @@ describe("PROVIDER_SECRETS", () => {
 
   it("reports a provider present only when both values are non-empty", () => {
     const env = { QBO_CLIENT_ID: "a", QBO_CLIENT_SECRET: "b", GHL_CLIENT_ID: "a", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "x" } as Record<string, string>;
-    expect(keysPresent((n) => env[n])).toEqual({ quickbooks: true, gohighlevel: false, google_sheets: false });
+    expect(keysPresent((n) => env[n])).toEqual({ quickbooks: true, gohighlevel: false, google_sheets: false, monday: false });
   });
 });
 
@@ -147,14 +147,14 @@ describe("loadConnectorSetup", () => {
   it("returns null when the answer has keys but no secrets", async () => {
     const { invokeFunction } = await import("../../services/invoke.ts");
     const { loadConnectorSetup } = await import("../../services/connections.ts");
-    vi.mocked(invokeFunction).mockResolvedValue({ keys: { quickbooks: true, gohighlevel: true, google_sheets: true } });
+    vi.mocked(invokeFunction).mockResolvedValue({ keys: { quickbooks: true, gohighlevel: true, google_sheets: true, monday: true } });
     expect(await loadConnectorSetup("c1")).toBeNull();
   });
 
   it("returns the keys and the secrets to set when the answer is well formed", async () => {
     const { invokeFunction } = await import("../../services/invoke.ts");
     const { loadConnectorSetup } = await import("../../services/connections.ts");
-    const keys = { quickbooks: true, gohighlevel: false, google_sheets: true };
+    const keys = { quickbooks: true, gohighlevel: false, google_sheets: true, monday: false };
     vi.mocked(invokeFunction).mockResolvedValue({ keys, secrets: { CONNECTIONS_STATE_SECRET: true, TOKEN_ENCRYPTION_KEY: true } });
     expect(await loadConnectorSetup("c1")).toEqual({ keys, missingSecrets: [] });
     vi.mocked(invokeFunction).mockResolvedValue({ keys, secrets: { CONNECTIONS_STATE_SECRET: true, TOKEN_ENCRYPTION_KEY: false, TOKEN_ENCRYPTION_KEY_PREVIOUS: false } });

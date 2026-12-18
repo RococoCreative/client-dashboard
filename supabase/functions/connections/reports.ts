@@ -3,12 +3,15 @@
 // the browser never calls a provider. Who may see what is decided by the database, not here: the
 // components a caller gets figures for are the ones their own JWT reads under row level security,
 // and building one (preview, grid) needs a company admin. Every connection is read with the
-// company it must belong to. A source is only ever read with GET, through the adapters under
+// company it must belong to. A source is only ever read, never written: with GET, or for
+// monday.com with one of its fixed queries (_shared/reports/monday.ts), through the adapters under
 // _shared/reports; a read that fails answers with a code from a fixed list (errors.ts), never
 // with text from a provider, a sheet or the database.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.116.0";
 import { cleanSourceRef, isReportProvider, isVizType } from "../_shared/reports/config.ts";
 import { ReportError, reportErrorCode } from "../_shared/reports/errors.ts";
+import { describeMondayBoard, listMondayBoards, type MondayDeps } from "../_shared/reports/monday.ts";
+import { createMondayReportAdapter } from "../_shared/reports/mondayAdapter.ts";
 import { createQuickBooksReportAdapter } from "../_shared/reports/quickbooksAdapter.ts";
 import { readComponents, readLive, type ComponentSpec, type ConnectionState, type KeptRead, type ReportStore } from "../_shared/reports/reader.ts";
 import { createSheetsReportAdapter } from "../_shared/reports/sheetsAdapter.ts";
@@ -17,7 +20,7 @@ import { readTabRanges } from "../_shared/sync/googleSheets.ts";
 import { carriesSyncModule } from "../_shared/sync/tick.ts";
 import type { TokenStore } from "../_shared/sync/types.ts";
 import { HttpError, json, requireAdmin, service, signedInUser } from "./http.ts";
-import { createTokenStore, googleKeys, quickBooksKeys, readJsonBody, tokenKeys } from "./sync.ts";
+import { createTokenStore, googleKeys, mondayKeys, quickBooksKeys, readJsonBody, tokenKeys } from "./sync.ts";
 
 const COMPONENT_COLUMNS = "id, connection_id, provider, viz_type, source_ref";
 const CONNECTION_COLUMNS = "id, provider, status";
@@ -34,12 +37,14 @@ const uuid = (value: unknown, missing: string): string => {
   return value;
 };
 
-// Both sources, each read-only. One whose app keys are missing is left out, and reads as not set up.
+// Every source, each read-only. One whose app keys are missing is left out, and reads as not set up.
 function reportAdapters(tokens: TokenStore): ReportAdapterRegistry {
   const google = googleKeys();
   const qbo = quickBooksKeys();
+  const monday = mondayKeys();
   const now = () => new Date();
   return {
+    ...(monday ? { monday: createMondayReportAdapter({ ...monday, tokens, fetch, now }) } : {}),
     ...(google ? { google_sheets: createSheetsReportAdapter({ ...google, tokens, fetch, now }) } : {}),
     ...(qbo ? { quickbooks: createQuickBooksReportAdapter({ ...qbo, tokens, fetch, environment: Deno.env.get("QBO_ENVIRONMENT") === "production" ? "production" : "sandbox", now }) } : {}),
   };
@@ -181,5 +186,49 @@ export async function handleReportGrid(req: Request): Promise<Response> {
     return json(200, { grid: { title: read.title, tabs: read.tabs, tab: read.tab, range: GRID_RANGE, cells }, error: null });
   } catch (err) {
     return json(200, { grid: null, error: reportErrorCode(err) });
+  }
+}
+
+const MONDAY_BOARD_ID = /^[0-9]{1,20}$/;
+
+// What a monday.com read needs once the caller is a company admin and the connection is this
+// company's own, connected monday.com account; or the code that says why it cannot be read.
+async function mondayFor(req: Request, body: { company_id?: unknown; connection_id?: unknown }): Promise<{ deps: MondayDeps; connectionId: string } | { error: "bad_config" | "not_connected" | "not_set_up" }> {
+  const companyId = uuid(body.company_id, "Missing company.");
+  const connectionId = uuid(body.connection_id, "Missing connection.");
+  await requireAdmin(req, companyId);
+  const admin = service();
+  await companyTimeZone(admin, companyId);
+  const connection = await connectionOf(admin, companyId, connectionId);
+  if (!connection || connection.provider !== "monday") return { error: "bad_config" };
+  if (connection.status !== "connected") return { error: "not_connected" };
+  const monday = mondayKeys();
+  if (!monday) return { error: "not_set_up" };
+  const keys = await tokenKeys();
+  return { deps: { ...monday, tokens: createTokenStore(admin, keys), fetch, now: () => new Date() }, connectionId: connection.id };
+}
+
+// The boards the connected monday.com account can see, for the builder's picker.
+export async function handleReportBoards(req: Request): Promise<Response> {
+  const body = await readJsonBody<{ company_id?: unknown; connection_id?: unknown }>(req);
+  const ready = await mondayFor(req, body);
+  if ("error" in ready) return json(200, { boards: null, error: ready.error });
+  try {
+    return json(200, { boards: await listMondayBoards(ready.deps, ready.connectionId), error: null });
+  } catch (err) {
+    return json(200, { boards: null, error: reportErrorCode(err) });
+  }
+}
+
+// One board's groups and columns, so a person chooses what to read by name.
+export async function handleReportBoard(req: Request): Promise<Response> {
+  const body = await readJsonBody<{ company_id?: unknown; connection_id?: unknown; board_id?: unknown }>(req);
+  const ready = await mondayFor(req, body);
+  if (typeof body.board_id !== "string" || !MONDAY_BOARD_ID.test(body.board_id)) throw new HttpError(400, "That does not look like a board.");
+  if ("error" in ready) return json(200, { board: null, error: ready.error });
+  try {
+    return json(200, { board: await describeMondayBoard(ready.deps, ready.connectionId, body.board_id), error: null });
+  } catch (err) {
+    return json(200, { board: null, error: reportErrorCode(err) });
   }
 }

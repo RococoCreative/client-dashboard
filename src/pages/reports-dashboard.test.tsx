@@ -17,7 +17,7 @@ import { REPORT_ERROR_CODES, REPORT_ERROR_TEXT } from "../../supabase/functions/
 import ReportBuilder from "../components/reports/ReportBuilder.tsx";
 import ReportDashboard from "../components/reports/ReportDashboard.tsx";
 import { KINGDOM, KLASIK, makeHub } from "../test/fixtures.ts";
-import { failMockReportData, mockReportComponents, reportCalls, setMockPreview, setMockReportResult, setMockSheetGrid } from "../test/mocks/reports.ts";
+import { failMockReportData, mockReportComponents, reportCalls, setMockMondayBoard, setMockMondayBoards, setMockPreview, setMockReportResult, setMockSheetGrid } from "../test/mocks/reports.ts";
 import { renderWithHub } from "../test/renderWithHub.tsx";
 import SalesFinancePage from "./salesFinance/SalesFinancePage.tsx";
 
@@ -288,6 +288,92 @@ describe("Create from QuickBooks", () => {
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     expect(within(within(dialog).getByLabelText("Broken down")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Month by month", "By account"]);
+  });
+});
+
+describe("Create from monday.com", () => {
+  // No fixture company is connected to monday.com, so the connection is made up here from one that exists.
+  const monday = { ...KINGDOM.connections.find((c) => c.provider === "quickbooks")!, id: "sample-monday-connection", provider: "monday" as const, status: "connected" as const, external_account_name: "Sample account" };
+  const open = async (viz: RegExp) => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    renderWithHub(<ReportBuilder companyId={kingdom} connections={[monday]} component={null} saving={false} saveError="" onSave={onSave} onClose={() => {}} />, kingdomAdmin);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: viz }));
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(within(dialog).getByRole("radio", { name: /Monday\.com/ })).toBeChecked();
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    return { user, onSave, dialog };
+  };
+
+  it("totals one column of a board, chosen from lists read from the board and never free text", async () => {
+    const { user, onSave, dialog } = await open(/Single number/);
+    const boardSelect = await within(dialog).findByLabelText("Board");
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Choose a board.");
+    await user.selectOptions(boardSelect, "Sample sales board (Sample workspace)");
+    // Only columns that hold a number can be added up.
+    const column = await within(dialog).findByLabelText("Column");
+    expect(within(column).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a column", "Sample value", "Sample margin"]);
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Choose the column to read, or count the board's items instead.");
+    await user.selectOptions(column, "Sample value");
+    await user.selectOptions(within(dialog).getByLabelText("Items from"), "Sample won");
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+
+    expect(await within(dialog).findByLabelText("Name")).toHaveValue("Total of Sample value");
+    await user.click(within(dialog).getByRole("button", { name: "Add to dashboard" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Total of Sample value",
+        viz_type: "number",
+        provider: "monday",
+        connection_id: monday.id,
+        source_ref: { board_id: "1000000001", combine: "sum", column_id: "sample_value", group_id: "sample_won", split: "none", split_column_id: null },
+      }),
+    );
+    expect(reportCalls.boards).toEqual([monday.id]);
+    expect(reportCalls.board).toEqual(["1000000001"]);
+    expect(reportCalls.preview.at(-1)).toMatchObject({ provider: "monday", connection_id: monday.id });
+  });
+
+  it("draws a chart with one bar for each group, or for each value of a status, dropdown or people column", async () => {
+    const { user, onSave, dialog } = await open(/Bar chart/);
+    await user.selectOptions(await within(dialog).findByLabelText("Board"), "Sample jobs board");
+    await user.selectOptions(await within(dialog).findByLabelText("Figure"), "Number of items");
+    // A count reads no column.
+    expect(within(dialog).queryByLabelText("Column")).not.toBeInTheDocument();
+    const split = within(dialog).getByLabelText("One bar for each");
+    expect(within(split).getAllByRole("option").map((o) => o.textContent)).toEqual(["Group", "Sample stage", "Sample owner"]);
+    // By group reads the whole board, so there is no group to narrow to.
+    expect(within(dialog).queryByLabelText("Items from")).not.toBeInTheDocument();
+    await user.selectOptions(split, "Sample stage");
+    expect(within(dialog).getByLabelText("Items from")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(await within(dialog).findByLabelText("Name")).toHaveValue("Items on Sample jobs board");
+    await user.click(within(dialog).getByRole("button", { name: "Add to dashboard" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ viz_type: "bar", provider: "monday", source_ref: { board_id: "1000000002", combine: "count", column_id: null, group_id: null, split: "column", split_column_id: "sample_stage" } }),
+    );
+  });
+
+  it("says plainly when the boards, or one board, cannot be read", async () => {
+    setMockMondayBoards({ boards: null, error: "sign_in_expired" });
+    const first = await open(/Single number/);
+    expect(await within(first.dialog).findByText(REPORT_ERROR_TEXT.sign_in_expired)).toBeInTheDocument();
+    expect(within(first.dialog).queryByLabelText("Board")).not.toBeInTheDocument();
+    await first.user.click(within(first.dialog).getByRole("button", { name: "Next" }));
+    expect(within(first.dialog).getByText("Choose a board.")).toBeInTheDocument();
+    expect(within(first.dialog).queryByLabelText("Name")).not.toBeInTheDocument();
+  });
+
+  it("says plainly when the chosen board has gone", async () => {
+    setMockMondayBoard({ board: null, error: "board_not_found" });
+    const { user, dialog } = await open(/Single number/);
+    await user.selectOptions(await within(dialog).findByLabelText("Board"), "Sample jobs board");
+    expect(await within(dialog).findByText(REPORT_ERROR_TEXT.board_not_found)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Figure")).not.toBeInTheDocument();
   });
 });
 

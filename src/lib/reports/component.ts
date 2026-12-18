@@ -4,7 +4,7 @@
 // reorder becomes positions. Nothing here draws or fetches.
 import { cleanSourceRef } from "../../../supabase/functions/_shared/reports/config.ts";
 import { qboMetric } from "../../../supabase/functions/_shared/reports/quickbooksCatalog.ts";
-import type { ReportComponent, ReportFormat, ReportOptions, ReportProvider, SeriesPoint, SourceRef, VizType } from "../../types/database.ts";
+import type { MondayRef, ReportComponent, ReportFormat, ReportOptions, ReportProvider, SeriesPoint, SourceRef, VizType } from "../../types/database.ts";
 import { formatMoney, formatNumber, formatPercent } from "../format.ts";
 
 export const VIZ_OPTIONS: ReadonlyArray<{ key: VizType; label: string; description: string }> = [
@@ -16,7 +16,7 @@ export const VIZ_OPTIONS: ReadonlyArray<{ key: VizType; label: string; descripti
 ];
 export const VIZ_LABELS = Object.fromEntries(VIZ_OPTIONS.map((v) => [v.key, v.label])) as Record<VizType, string>;
 
-export const REPORT_PROVIDER_LABELS: Record<ReportProvider, string> = { google_sheets: "Google Sheets", quickbooks: "QuickBooks Online" };
+export const REPORT_PROVIDER_LABELS: Record<ReportProvider, string> = { google_sheets: "Google Sheets", quickbooks: "QuickBooks Online", monday: "Monday.com" };
 
 export const FORMAT_OPTIONS: ReadonlyArray<{ key: ReportFormat; label: string }> = [
   { key: "number", label: "Number" },
@@ -70,7 +70,8 @@ export function draftFromComponent(component: ReportComponent): ReportDraft {
   };
 }
 
-// QuickBooks figures are money; a spreadsheet cell is a plain number unless the person says so.
+// QuickBooks figures are money; a spreadsheet cell or a board's column is a plain number unless
+// the person says so.
 export function defaultFormat(provider: ReportProvider): ReportFormat {
   return provider === "quickbooks" ? "currency" : "number";
 }
@@ -95,6 +96,17 @@ export function suggestTitle(draft: Pick<ReportDraft, "provider" | "source_ref" 
     return metric ? metric.label : "";
   }
   return tabTitle ? tabTitle.slice(0, MAX_TITLE) : "";
+}
+
+// A monday.com reference before a board is chosen.
+export const EMPTY_MONDAY: MondayRef = { board_id: "", combine: "sum", column_id: null, group_id: null, split: "none", split_column_id: null };
+
+// A monday.com reference as the chosen visualization can draw it: a number is one figure, and a
+// chart or a table is one figure per group unless a column was chosen to split by.
+export function mondayRefFor(viz: VizType, ref: MondayRef): MondayRef {
+  if (viz === "number") return { ...ref, split: "none", split_column_id: null };
+  if (ref.split === "column" && ref.split_column_id) return ref;
+  return { ...ref, split: "group", split_column_id: null, group_id: null };
 }
 
 export const PIE_SLICES = 6;
